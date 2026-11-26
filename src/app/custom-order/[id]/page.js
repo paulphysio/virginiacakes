@@ -1,23 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { supabase } from "../../../lib/supabaseClient";
+import { useParams } from "next/navigation";
 import Link from "next/link";
+import { supabase } from "../../../lib/supabaseClient";
+import { formatNaira } from "../../../lib/format";
+import { Loader } from "../../../components/ProductCard";
+import { IconArrowLeft, IconCake, IconCheckCircle } from "../../../components/Icons";
 
 export default function CustomOrderDetailPage() {
   const { id } = useParams();
-  const router = useRouter();
-  const [user, setUser] = useState(null);
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      setUser(user || null);
-    });
-  }, []);
 
   useEffect(() => {
     if (!id) return;
@@ -42,111 +37,83 @@ export default function CustomOrderDetailPage() {
 
   const title = useMemo(() => {
     if (!order) return "Custom Order";
-    return `${order.cake_type} • ${order.shape} • ${order.tiers} tier${order.tiers > 1 ? "s" : ""}`;
+    return `${order.cake_type} · ${order.shape} · ${order.tiers} tier${order.tiers > 1 ? "s" : ""}`;
   }, [order]);
 
-  if (loading) return (
-    <section className="section"><div className="container"><p className="muted">Loading...</p></div></section>
-  );
+  if (loading) return <Loader label="Fetching your design…" />;
 
-  if (error || !order) return (
-    <section className="section"><div className="container"><div className="card" style={{ padding: 16 }}>
-      <h2 className="section-title" style={{ marginTop: 0 }}>Custom Order</h2>
-      <div style={{ color: "#b00020" }}>{error || "Order not found"}</div>
-      <div style={{ marginTop: 10 }}>
-        <Link href="/custom-order" className="btn btn-gold">Back to Custom Orders</Link>
-      </div>
-    </div></div></section>
-  );
-
-  return (
-    <section className="section">
-      <div className="container" style={{ maxWidth: 1000 }}>
-        <div className="section-head" style={{ marginBottom: 16 }}>
-          <h2 className="section-title">{title}</h2>
-          <p className="muted">Submitted on {new Date(order.created_at).toLocaleString()}</p>
-        </div>
-
-        <div className="detail-grid">
-          <div className="card" style={{ padding: 16 }}>
-            <h3 style={{ marginTop: 0 }}>Specifications</h3>
-            <div className="spec-grid">
-              <Spec k="Cake Type" v={order.cake_type} />
-              <Spec k="Shape" v={order.shape} />
-              <Spec k="Tiers" v={order.tiers} />
-              <Spec k="Servings" v={order.servings} />
-              <Spec k="Size" v={order.size} />
-              <Spec k="Flavor" v={order.flavor} />
-              <Spec k="Filling" v={order.filling || "—"} />
-              <Spec k="Frosting" v={order.frosting} />
-              <Spec k="Colors" v={order.colors || "—"} />
-              <Spec k="Dietary" v={order.dietary || "—"} />
-              <Spec k="Message on Cake" v={order.message_on_cake || "—"} />
-              <Spec k="Delivery Date" v={order.delivery_date} />
-              <Spec k="Delivery Time" v={order.delivery_time || "—"} />
-              <Spec k="Budget" v={formatNaira(order.budget_naira)} />
-            </div>
-
-            <div style={{ marginTop: 12 }}>
-              <h4 style={{ margin: "14px 0 6px" }}>Delivery Address</h4>
-              <div className="muted">{order.delivery_address}</div>
-
-              {order.notes && (
-                <>
-                  <h4 style={{ margin: "14px 0 6px" }}>Notes</h4>
-                  <div className="muted">{order.notes}</div>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="card" style={{ padding: 16 }}>
-            <h3 style={{ marginTop: 0 }}>Reference Images</h3>
-            {order.images?.length ? (
-              <div className="img-grid">
-                {order.images.map((img, i) => (
-                  <a key={i} href={img.url} target="_blank" rel="noreferrer">
-                    <img src={img.url} alt={`Reference ${i + 1}`} />
-                  </a>
-                ))}
-              </div>
-            ) : (
-              <p className="muted">No reference images provided.</p>
-            )}
-          </div>
+  if (error || !order) {
+    return (
+      <div className="container-narrow" style={{ paddingBottom: 40 }}>
+        <div className="card empty" style={{ marginTop: 30 }}>
+          <div className="empty-art"><IconCake size={40} /></div>
+          <h3>We couldn&rsquo;t find that order</h3>
+          <p>{error || "Order not found"}</p>
+          <Link href="/custom-order" className="btn btn-gold">Back to custom orders</Link>
         </div>
       </div>
+    );
+  }
 
-      <style jsx>{`
-        .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-        .spec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
-        .spec { display: grid; gap: 2px; }
-        .spec .k { font-size: 12px; color: #777; }
-        .img-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-        .img-grid img { width: 100%; height: 160px; object-fit: cover; border-radius: 10px; border: 1px solid #eee; }
-        @media (max-width: 1000px) {
-          .detail-grid { grid-template-columns: 1fr; }
-          .spec-grid { grid-template-columns: 1fr; }
-          .img-grid { grid-template-columns: 1fr 1fr; }
-        }
-      `}</style>
-    </section>
-  );
-}
+  const specs = [
+    ["Cake type", order.cake_type],
+    ["Shape", order.shape],
+    ["Tiers", order.tiers],
+    ["Servings", order.servings],
+    ["Size", order.size],
+    ["Flavour", order.flavor],
+    ["Filling", order.filling || "—"],
+    ["Frosting", order.frosting],
+    ["Colours", order.colors || "—"],
+    ["Dietary", order.dietary || "—"],
+    ["Message", order.message_on_cake || "—"],
+    ["Delivery date", order.delivery_date],
+    ["Delivery time", order.delivery_time || "—"],
+    ["Budget", formatNaira(order.budget_naira)],
+  ];
 
-function Spec({ k, v }) {
   return (
-    <div className="spec">
-      <div className="k">{k}</div>
-      <div className="v">{v}</div>
+    <div className="container" style={{ paddingBottom: 40, maxWidth: 1080 }}>
+      <header className="page-head">
+        <Link href="/custom-order" className="btn btn-ghost btn-sm" style={{ marginBottom: 14 }}>
+          <IconArrowLeft size={16} /> New design
+        </Link>
+        <span className="eyebrow" style={{ display: "table", margin: "0 auto 16px" }}>
+          <IconCheckCircle size={15} /> Request received
+        </span>
+        <h1 style={{ fontSize: "clamp(2rem, 4.4vw, 3.2rem)" }}>{title}</h1>
+        <p>Submitted on {new Date(order.created_at).toLocaleString()}. We&rsquo;ll reach out with a quote soon.</p>
+      </header>
+
+      <div style={{ display: "grid", gap: 18 }}>
+        <section className="card card-pad rim reveal">
+          <h3>Specifications</h3>
+          <div className="spec-grid">
+            {specs.map(([k, v]) => (
+              <div className="spec" key={k}><div className="k">{k}</div><div className="v">{v}</div></div>
+            ))}
+          </div>
+          <div className="grid-2" style={{ marginTop: 18 }}>
+            <div className="spec"><div className="k">Delivery address</div><div className="v">{order.delivery_address}</div></div>
+            {order.notes && <div className="spec"><div className="k">Notes</div><div className="v">{order.notes}</div></div>}
+          </div>
+        </section>
+
+        <section className="card card-pad rim reveal">
+          <h3>Reference images</h3>
+          {order.images?.length ? (
+            <div className="img-grid">
+              {order.images.map((img, i) => (
+                <a key={i} href={img.url} target="_blank" rel="noreferrer">
+                  <img src={img.url} alt={`Reference ${i + 1}`} />
+                </a>
+              ))}
+            </div>
+          ) : (
+            <p className="muted" style={{ margin: 0 }}>No reference images provided.</p>
+          )}
+        </section>
+      </div>
     </div>
   );
-}
-
-function formatNaira(amount) {
-  try {
-    return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(amount || 0);
-  } catch {
-    return `₦${amount?.toLocaleString?.() ?? amount ?? 0}`;
-  }
 }

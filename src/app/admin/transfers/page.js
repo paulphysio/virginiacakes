@@ -3,6 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabaseClient";
+import { toast } from "../../../lib/toast";
+import { Loader } from "../../../components/ProductCard";
+import { IconRefresh } from "../../../components/Icons";
 
 export default function AdminTransfersPage() {
   const router = useRouter();
@@ -79,9 +82,9 @@ export default function AdminTransfersPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json?.error || "Confirm failed");
       setPending((prev) => prev.filter((t) => t.id !== transferId));
-      alert(`Order created successfully. Order ID: ${json.orderId}`);
+      toast({ tone: "success", title: "Order created", message: `Order ID: ${json.orderId}` });
     } catch (e) {
-      alert(e?.message || "Unable to confirm transfer");
+      toast({ tone: "error", title: "Unable to confirm transfer", message: e?.message });
     } finally {
       setConfirmingId(null);
     }
@@ -105,7 +108,7 @@ export default function AdminTransfersPage() {
           <h1>Bank Transfers</h1>
           <p>Review and approve pending bank transfer submissions</p>
         </div>
-        <button className="btn btn-outline" onClick={loadPending}>Refresh</button>
+        <button className="btn btn-outline" onClick={loadPending}><IconRefresh size={16} /> Refresh</button>
       </div>
 
       <div className="admin-section">
@@ -120,7 +123,7 @@ export default function AdminTransfersPage() {
         </div>
 
         {loading ? (
-          <p className="loading-text">Loading transfers...</p>
+          <Loader label="Loading transfers…" />
         ) : error ? (
           <div className="error-box">{error}</div>
         ) : filtered.length === 0 ? (
@@ -192,136 +195,6 @@ export default function AdminTransfersPage() {
           </div>
         )}
       </div>
-
-      <style jsx>{`
-        .admin-header {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          margin-bottom: 32px;
-          flex-wrap: wrap;
-          gap: 16px;
-        }
-        .admin-header h1 {
-          margin: 0 0 4px 0;
-          font-size: 32px;
-          font-weight: 700;
-          color: #1f2937;
-        }
-        .admin-header p {
-          margin: 0;
-          color: #6b7280;
-          font-size: 16px;
-        }
-        .admin-section {
-          background: #fff;
-          border-radius: 12px;
-          padding: 24px;
-          box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-        }
-        .search-bar {
-          margin-bottom: 24px;
-        }
-        .search-input {
-          width: 100%;
-          max-width: 500px;
-          padding: 12px 16px;
-          border: 1px solid #e5e7eb;
-          border-radius: 10px;
-          font-size: 15px;
-          outline: none;
-        }
-        .search-input:focus {
-          border-color: #D4AF37;
-        }
-        .loading-text, .no-data {
-          text-align: center;
-          color: #6b7280;
-          padding: 40px;
-        }
-        .error-box {
-          padding: 16px;
-          background: #fee2e2;
-          color: #991b1b;
-          border-radius: 10px;
-          text-align: center;
-        }
-        .transfers-list {
-          display: grid;
-          gap: 20px;
-        }
-        .transfer-card {
-          display: grid;
-          grid-template-columns: 160px 1fr auto;
-          gap: 20px;
-          padding: 20px;
-          border: 1px solid #F8C8DC;
-          border-radius: 12px;
-          background: #fff5f8;
-          align-items: center;
-        }
-        .transfer-proof {
-          width: 160px;
-          height: 160px;
-          border-radius: 10px;
-          overflow: hidden;
-          border: 1px solid #e5e7eb;
-          background: #fff;
-        }
-        .transfer-proof img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-        }
-        .transfer-details {
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-        }
-        .transfer-row {
-          display: flex;
-          gap: 24px;
-          flex-wrap: wrap;
-        }
-        .detail-item {
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-        }
-        .detail-label {
-          font-size: 12px;
-          color: #6b7280;
-          font-weight: 600;
-          text-transform: uppercase;
-        }
-        .detail-value {
-          font-size: 15px;
-          color: #1f2937;
-          font-weight: 600;
-        }
-        .detail-value.amount {
-          color: #D4AF37;
-          font-size: 18px;
-        }
-        .transfer-meta {
-          font-size: 12px;
-          color: #9ca3af;
-        }
-        .transfer-actions {
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-          min-width: 200px;
-        }
-        @media (max-width: 968px) {
-          .transfer-card {
-            grid-template-columns: 1fr;
-          }
-          .transfer-actions {
-            min-width: auto;
-          }
-        }
-      `}</style>
     </>
   );
 }

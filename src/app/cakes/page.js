@@ -1,13 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { supabase } from "../../lib/supabaseClient";
-import { addItemByProductId } from "../../lib/cart";
+import { addToCart } from "../../lib/shop";
+import ProductCard, { ProductSkeletons } from "../../components/ProductCard";
+import { IconCake, IconSearch } from "../../components/Icons";
+
+const SORTS = [
+  { id: "popular", label: "Popular" },
+  { id: "price-asc", label: "Price ↑" },
+  { id: "price-desc", label: "Price ↓" },
+];
 
 export default function CakesPage() {
   const router = useRouter();
   const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState("popular");
 
   useEffect(() => {
     (async () => {
@@ -18,50 +30,61 @@ export default function CakesPage() {
         .order("views", { ascending: false })
         .limit(24);
       if (!error && data) setProducts(data);
+      setLoading(false);
     })();
   }, []);
 
-  function formatNaira(amount) {
-    try {
-      return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(amount || 0);
-    } catch {
-      return `₦${amount?.toLocaleString?.() ?? amount ?? 0}`;
-    }
-  }
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = q
+      ? products.filter((p) => `${p.name} ${p.description || ""}`.toLowerCase().includes(q))
+      : products.slice();
+    if (sort === "price-asc") list.sort((a, b) => (a.price_naira || 0) - (b.price_naira || 0));
+    if (sort === "price-desc") list.sort((a, b) => (b.price_naira || 0) - (a.price_naira || 0));
+    return list;
+  }, [products, query, sort]);
 
-  async function handleOrder(p) {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return router.push("/login?next=/cakes");
-    await addItemByProductId(user.id, p.id, 1);
-    alert(`Added '${p.name}' to cart.`);
-  }
+  const sortIdx = SORTS.findIndex((s) => s.id === sort);
 
   return (
-    <section className="section">
-      <div className="container">
-        <h2 className="section-title">Our Cakes</h2>
-        <div className="card-grid">
-          {products.map((c) => (
-            <div key={c.id} className="card">
-              <div className="card-media">
-                <img src={c.image_url || "/chocolate_cake.jpg"} alt={c.name} />
-              </div>
-              <div className="card-body">
-                <h3>{c.name}</h3>
-                <p>{c.description}</p>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                  <div style={{ fontWeight: 700 }}>{formatNaira(c.price_naira)}</div>
-                  <div className="muted" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span>{"★".repeat(Math.round(c.rating || 0))}{"☆".repeat(5 - Math.round(c.rating || 0))}</span>
-                    <span style={{ fontSize: 12 }}>{(c.views || 0).toLocaleString()} views</span>
-                  </div>
-                </div>
-                <button className="btn btn-gold btn-sm" onClick={() => handleOrder(c)}>Order Now</button>
-              </div>
-            </div>
+    <div className="container" style={{ paddingBottom: 40 }}>
+      <header className="page-head">
+        <span className="eyebrow is-gold">Fresh from the oven</span>
+        <h1>Our <span className="ital">cakes</span></h1>
+        <p>Every one baked to order with premium ingredients.</p>
+      </header>
+
+      <div className="toolbar">
+        <label className="search">
+          <IconSearch size={18} />
+          <input type="search" placeholder="Search cakes…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search cakes" />
+        </label>
+        <div className="seg" style={{ "--n": SORTS.length, "--idx": sortIdx }} role="radiogroup" aria-label="Sort cakes">
+          <span className="seg-thumb" aria-hidden />
+          {SORTS.map((s) => (
+            <button key={s.id} type="button" role="radio" aria-checked={sort === s.id} className={sort === s.id ? "is-on" : ""} onClick={() => setSort(s.id)}>
+              {s.label}
+            </button>
           ))}
         </div>
       </div>
-    </section>
+
+      {loading ? (
+        <div className="p-grid"><ProductSkeletons count={8} /></div>
+      ) : shown.length ? (
+        <div className="p-grid">
+          {shown.map((c, i) => (
+            <ProductCard key={c.id} product={c} index={i} onOrder={(p) => addToCart(p, { router, next: "/cakes" })} />
+          ))}
+        </div>
+      ) : (
+        <div className="card empty">
+          <div className="empty-art"><IconCake size={40} /></div>
+          <h3>{query ? "No cakes match that" : "The display case is empty"}</h3>
+          <p>{query ? "Try a different word, or describe your dream cake to us." : "New bakes are on the way. In the meantime, we can design one just for you."}</p>
+          <Link href="/custom-order" className="btn btn-gold">Design a custom cake</Link>
+        </div>
+      )}
+    </div>
   );
 }

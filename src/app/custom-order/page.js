@@ -1,8 +1,39 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabaseClient";
+import { toast } from "../../lib/toast";
+import { Loader } from "../../components/ProductCard";
+import { IconCake, IconWhisk, IconSparkle, IconTruck, IconCoins, IconPlus, IconArrowRight, IconClose, IconTrash } from "../../components/Icons";
+
+const CAKE_TYPES = ["Birthday", "Wedding", "Anniversary", "Baby Shower", "Corporate", "Other"];
+const SHAPES = ["Round", "Square", "Heart", "Hexagon"];
+
+function Chips({ options, value, onChange, name }) {
+  return (
+    <div className="chips" role="radiogroup">
+      {options.map((o) => (
+        <label key={o} className={`chip ${value === o ? "is-on" : ""}`}>
+          <input type="radio" name={name} value={o} checked={value === o} onChange={() => onChange(o)} />
+          {o}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function Group({ icon, title, c1, c2, children, i = 0 }) {
+  return (
+    <section className="group glass rim reveal" style={{ "--i": i }} aria-label={title}>
+      <div className="group-head">
+        <span className="jelly-icon" style={{ "--c1": c1, "--c2": c2 }}>{icon}</span>
+        <h3>{title}</h3>
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export default function CustomOrderPage() {
   const router = useRouter();
@@ -10,7 +41,6 @@ export default function CustomOrderPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
 
   // Form state
   const [cakeType, setCakeType] = useState("Birthday");
@@ -62,17 +92,7 @@ export default function CustomOrderPage() {
     })();
   }, []);
 
-  function setRefsLen(n) {
-    setRefs((prev) => {
-      const copy = prev.slice();
-      while (copy.length < n) copy.push("");
-      if (copy.length > n) copy.length = n;
-      return copy;
-    });
-  }
-
   function copyInspiration(item) {
-    // Prefill key fields from an inspiration
     setCakeType(item.cake_type || cakeType);
     setShape(item.shape || shape);
     setTiers(item.tiers || tiers);
@@ -82,27 +102,19 @@ export default function CustomOrderPage() {
     setColors(item.colors || colors);
     const urls = (item.images || []).map((x) => x.url).filter(Boolean);
     if (urls.length) setRefs(urls.slice(0, 4));
+    toast({ tone: "info", title: "Design applied", message: "We filled in the details. Tweak anything you like." });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
-
-  const canSubmit = useMemo(() => {
-    return (
-      user && cakeType && shape && tiers > 0 && servings > 0 && size && flavor && frosting && deliveryDate && deliveryAddress
-    );
-  }, [user, cakeType, shape, tiers, servings, size, flavor, frosting, deliveryDate, deliveryAddress]);
 
   async function onSubmit(e) {
     e.preventDefault();
-    // Validate inputs and surface actionable message
-    if (!user) {
-      return router.replace("/login?next=/custom-order");
-    }
+    if (!user) return router.replace("/login?next=/custom-order");
     if (!cakeType || !shape || tiers <= 0 || servings <= 0 || !size || !flavor || !frosting || !deliveryDate || !deliveryAddress) {
       setError("Please fill in all required fields (type, shape, tiers, servings, size, flavor, frosting, delivery date, delivery address).");
       return;
     }
     setSaving(true);
     setError("");
-    setMessage("");
     try {
       const payload = {
         user_id: user.id,
@@ -125,24 +137,16 @@ export default function CustomOrderPage() {
         is_public: isPublic,
       };
 
-      const { data: order, error: insErr } = await supabase
-        .from("custom_orders")
-        .insert(payload)
-        .select("id")
-        .single();
+      const { data: order, error: insErr } = await supabase.from("custom_orders").insert(payload).select("id").single();
       if (insErr) throw insErr;
 
-      const images = refs.map((url) => url.trim()).filter(Boolean).slice(0, 6).map((url) => ({
-        order_id: order.id,
-        url,
-      }));
+      const images = refs.map((url) => url.trim()).filter(Boolean).slice(0, 6).map((url) => ({ order_id: order.id, url }));
       if (images.length) {
         const { error: imgErr } = await supabase.from("custom_order_images").insert(images);
         if (imgErr) throw imgErr;
       }
 
-      setMessage("Your custom order has been submitted. We will contact you shortly with a quote.");
-      // Navigate to the detailed view
+      toast({ tone: "success", title: "Custom order submitted", message: "We'll contact you shortly with a quote." });
       router.replace(`/custom-order/${order.id}`);
     } catch (e) {
       setError(e?.message || "Unable to submit custom order");
@@ -151,173 +155,147 @@ export default function CustomOrderPage() {
     }
   }
 
-  if (loading) return (
-    <section className="section"><div className="container"><p className="muted">Loading...</p></div></section>
-  );
+  if (loading) return <Loader />;
 
   return (
-    <section className="section">
-      <div className="container" style={{ maxWidth: 1100 }}>
-        <div className="section-head" style={{ marginBottom: 16 }}>
-          <h2 className="section-title">Design Your Custom Cake</h2>
-          <p className="muted">Choose your options and share inspiration. We’ll craft a bespoke quote just for you.</p>
-        </div>
+    <div className="container" style={{ paddingBottom: 40 }}>
+      <header className="page-head">
+        <span className="eyebrow">Bespoke studio</span>
+        <h1>Design your <span className="ital">dream</span> cake</h1>
+        <p>Choose your options and share inspiration. We&rsquo;ll craft a quote just for you.</p>
+      </header>
 
-        <div className="custom-grid-2">
-          {/* Builder */}
-          <form className="card" onSubmit={onSubmit} style={{ padding: 16, display: "grid", gap: 12 }}>
-            <div className="grid-2">
-              <label className="field"><span>Cake Type</span>
-                <select className="input" value={cakeType} onChange={(e) => setCakeType(e.target.value)}>
-                  <option>Birthday</option>
-                  <option>Wedding</option>
-                  <option>Anniversary</option>
-                  <option>Baby Shower</option>
-                  <option>Corporate</option>
-                  <option>Other</option>
-                </select>
-              </label>
-              <label className="field"><span>Shape</span>
-                <select className="input" value={shape} onChange={(e) => setShape(e.target.value)}>
-                  <option>Round</option>
-                  <option>Square</option>
-                  <option>Heart</option>
-                  <option>Hexagon</option>
-                </select>
-              </label>
-            </div>
-
+      <div className="builder">
+        <form className="builder-form" onSubmit={onSubmit}>
+          <Group i={0} icon={<IconCake size={20} />} title="The occasion" c1="#FCE1EA" c2="#F6B9CB">
+            <div className="field"><span>Cake type</span><Chips name="type" options={CAKE_TYPES} value={cakeType} onChange={setCakeType} /></div>
+            <div className="field"><span>Shape</span><Chips name="shape" options={SHAPES} value={shape} onChange={setShape} /></div>
             <div className="grid-3">
               <label className="field"><span>Tiers</span>
-                <input className="input" type="number" min={1} max={8} value={tiers} onChange={(e) => setTiers(parseInt(e.target.value || "1", 10))} />
+                <input type="number" min={1} max={8} value={tiers} onChange={(e) => setTiers(parseInt(e.target.value || "1", 10))} />
               </label>
               <label className="field"><span>Servings</span>
-                <input className="input" type="number" min={1} max={500} value={servings} onChange={(e) => setServings(parseInt(e.target.value || "1", 10))} />
+                <input type="number" min={1} max={500} value={servings} onChange={(e) => setServings(parseInt(e.target.value || "1", 10))} />
               </label>
               <label className="field"><span>Size</span>
-                <input className="input" type="text" value={size} onChange={(e) => setSize(e.target.value)} placeholder="e.g., 8-inch" />
+                <input type="text" value={size} onChange={(e) => setSize(e.target.value)} placeholder="e.g., 8-inch" />
               </label>
             </div>
+          </Group>
 
+          <Group i={1} icon={<IconWhisk size={20} />} title="Flavours" c1="#FFF1C9" c2="#F9DE98">
             <div className="grid-3">
-              <label className="field"><span>Flavor</span>
-                <input className="input" type="text" value={flavor} onChange={(e) => setFlavor(e.target.value)} placeholder="Vanilla, Chocolate..." />
+              <label className="field"><span>Flavour</span>
+                <input type="text" value={flavor} onChange={(e) => setFlavor(e.target.value)} placeholder="Vanilla, Chocolate…" />
               </label>
               <label className="field"><span>Filling</span>
-                <input className="input" type="text" value={filling} onChange={(e) => setFilling(e.target.value)} placeholder="Strawberry, Caramel..." />
+                <input type="text" value={filling} onChange={(e) => setFilling(e.target.value)} placeholder="Strawberry, Caramel…" />
               </label>
               <label className="field"><span>Frosting</span>
-                <input className="input" type="text" value={frosting} onChange={(e) => setFrosting(e.target.value)} placeholder="Buttercream, Fondant..." />
+                <input type="text" value={frosting} onChange={(e) => setFrosting(e.target.value)} placeholder="Buttercream, Fondant…" />
               </label>
             </div>
-
-            <div className="grid-2">
-              <label className="field"><span>Color Palette</span>
-                <input className="input" type="text" value={colors} onChange={(e) => setColors(e.target.value)} placeholder="Ivory, Gold" />
-              </label>
-              <label className="field"><span>Dietary Preferences</span>
-                <input className="input" type="text" value={dietary} onChange={(e) => setDietary(e.target.value)} placeholder="Gluten-free, Nut-free, Vegan" />
-              </label>
-            </div>
-
-            <div className="grid-2">
-              <label className="field"><span>Delivery Date</span>
-                <input className="input" type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} required />
-              </label>
-              <label className="field"><span>Delivery Time</span>
-                <input className="input" type="time" value={deliveryTime} onChange={(e) => setDeliveryTime(e.target.value)} />
-              </label>
-            </div>
-
-            <label className="field"><span>Delivery Address</span>
-              <textarea className="input" rows={3} value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} placeholder="Street, city, instructions" required />
+            <label className="field"><span>Dietary preferences</span>
+              <input type="text" value={dietary} onChange={(e) => setDietary(e.target.value)} placeholder="Gluten-free, nut-free, vegan" />
             </label>
+          </Group>
 
+          <Group i={2} icon={<IconSparkle size={20} />} title="Look &amp; feel" c1="#E9E0FA" c2="#D3C1F3">
             <div className="grid-2">
-              <label className="field"><span>Budget (₦)</span>
-                <input className="input" type="number" min={0} value={budget} onChange={(e) => setBudget(parseInt(e.target.value || "0", 10))} />
+              <label className="field"><span>Colour palette</span>
+                <input type="text" value={colors} onChange={(e) => setColors(e.target.value)} placeholder="Ivory, Gold" />
               </label>
-              <label className="field"><span>Message on Cake</span>
-                <input className="input" type="text" value={messageOnCake} onChange={(e) => setMessageOnCake(e.target.value)} placeholder="Happy Birthday, ..." />
+              <label className="field"><span>Message on cake</span>
+                <input type="text" value={messageOnCake} onChange={(e) => setMessageOnCake(e.target.value)} placeholder="Happy Birthday, …" />
               </label>
             </div>
-
-            <label className="field"><span>Additional Notes</span>
-              <textarea className="input" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Any special instructions" />
-            </label>
-
             <div className="field">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontWeight: 600 }}>Reference Images (URLs)</span>
-                <button type="button" className="btn btn-outline btn-sm" onClick={() => setRefsLen(refs.length + 1)}>Add another</button>
-              </div>
-              <div className="ref-grid">
+              <span>Reference images (links)</span>
+              <div className="ref-list">
                 {refs.map((r, i) => (
-                  <input key={i} className="input" type="url" placeholder="https://..." value={r} onChange={(e) => setRefs((prev) => prev.map((v, idx) => idx === i ? e.target.value : v))} />
+                  <div key={i} style={{ display: "flex", gap: 8 }}>
+                    <input type="url" placeholder="https://…" value={r} onChange={(e) => setRefs((prev) => prev.map((v, idx) => (idx === i ? e.target.value : v)))} />
+                    {refs.length > 1 && (
+                      <button type="button" className="icon-btn is-danger" style={{ flex: "none", width: 50, height: 50 }} aria-label="Remove link" onClick={() => setRefs((prev) => prev.filter((_, idx) => idx !== i))}>
+                        <IconTrash size={16} />
+                      </button>
+                    )}
+                  </div>
                 ))}
               </div>
-              <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>
-                <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
-                <span>Allow my design to inspire others</span>
+              {refs.length < 6 && (
+                <button type="button" className="btn btn-outline btn-sm" style={{ justifySelf: "start" }} onClick={() => setRefs((prev) => [...prev, ""])}>
+                  <IconPlus size={14} /> Add another
+                </button>
+              )}
+            </div>
+            <label className="toggle-row">
+              <span><strong>Inspire others</strong><small>Show this design in our public gallery</small></span>
+              <input type="checkbox" className="toggle" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
+            </label>
+          </Group>
+
+          <Group i={3} icon={<IconTruck size={20} />} title="Delivery" c1="#E4F5EC" c2="#BDE6D6">
+            <div className="grid-2">
+              <label className="field"><span>Delivery date *</span>
+                <input type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} required />
+              </label>
+              <label className="field"><span>Delivery time</span>
+                <input type="time" value={deliveryTime} onChange={(e) => setDeliveryTime(e.target.value)} />
               </label>
             </div>
+            <label className="field"><span>Delivery address *</span>
+              <textarea rows={3} value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} placeholder="Street, city, instructions" required />
+            </label>
+          </Group>
 
-            {error && <div style={{ color: "#b00020" }}>{error}</div>}
-            {message && <div className="muted">{message}</div>}
-            <button className="btn btn-gold" type="submit" disabled={saving}>{saving ? "Submitting..." : "Submit Custom Order"}</button>
-          </form>
+          <Group i={4} icon={<IconCoins size={20} />} title="Budget &amp; notes" c1="#FFF1C9" c2="#F2B93B">
+            <label className="field"><span>Budget (₦)</span>
+              <input type="number" min={0} value={budget} onChange={(e) => setBudget(parseInt(e.target.value || "0", 10))} />
+            </label>
+            <label className="field"><span>Additional notes</span>
+              <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Any special instructions" />
+            </label>
+          </Group>
 
-          {/* Inspiration */}
-          <div className="card" style={{ padding: 16, display: "grid", gap: 12 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h3 style={{ margin: 0 }}>Inspiration Gallery</h3>
-              <span className="muted" style={{ fontSize: 13 }}>{inspoLoading ? "Loading..." : `${inspirations.length} designs`}</span>
+          {error && <div className="alert alert-error" role="alert"><IconClose size={16} /> {error}</div>}
+
+          <div className="submit-bar">
+            <p>Free consultation · 14-day minimum lead time</p>
+            <button className="btn btn-gold btn-lg" type="submit" disabled={saving}>
+              {saving ? "Submitting…" : <>Submit custom order <IconArrowRight size={18} /></>}
+            </button>
+          </div>
+        </form>
+
+        <aside className="sticky-col">
+          <div className="inspo glass rim">
+            <div className="inspo-head">
+              <h3>Inspiration</h3>
+              <span className="muted" style={{ fontSize: 13 }}>{inspoLoading ? "Loading…" : `${inspirations.length} designs`}</span>
             </div>
-            <div className="inspo-grid">
-              {inspirations.map((item) => {
-                const first = item.images?.[0]?.url;
-                return (
+            {inspoLoading ? (
+              <div className="inspo-grid">
+                {[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ aspectRatio: "3 / 4", borderRadius: 20 }} />)}
+              </div>
+            ) : inspirations.length ? (
+              <div className="inspo-grid">
+                {inspirations.map((item) => (
                   <div key={item.id} className="inspo-card">
-                    <div className="inspo-media">
-                      <img src={first || "/custom_cake.jpg"} alt={item.cake_type || "Custom cake"} />
-                    </div>
+                    <img src={item.images?.[0]?.url || "/custom_cake.jpg"} alt={item.cake_type || "Custom cake"} loading="lazy" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/custom_cake.jpg"; }} />
                     <div className="inspo-body">
-                      <div className="muted" style={{ fontSize: 12 }}>{item.cake_type} • {item.shape} • {item.tiers} tiers</div>
-                      <button className="btn btn-outline btn-sm" type="button" onClick={() => copyInspiration(item)}>Use this design</button>
+                      <span>{item.cake_type} · {item.shape} · {item.tiers} {item.tiers > 1 ? "tiers" : "tier"}</span>
+                      <button className="btn btn-sm" type="button" onClick={() => copyInspiration(item)}>Use this design</button>
                     </div>
                   </div>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <p className="inspo-empty">Be the first to share a design. Yours could inspire the next celebration.</p>
+            )}
           </div>
-        </div>
+        </aside>
       </div>
-
-      <style jsx>{`
-        .custom-grid-2 {
-          display: grid;
-          grid-template-columns: 1.2fr 0.8fr;
-          gap: 16px;
-        }
-        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
-        .field { display: grid; gap: 6px; }
-        .field > span { font-weight: 600; }
-        .input { width: 100%; border: 1px solid #e5e5e5; border-radius: 10px; padding: 10px 12px; background: #fff; }
-        .ref-grid { display: grid; gap: 8px; grid-template-columns: 1fr; }
-        .inspo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-        .inspo-card { border: 1px solid #eee; border-radius: 12px; overflow: hidden; background: #fff; display: grid; }
-        .inspo-media { aspect-ratio: 4 / 3; overflow: hidden; background: #fafafa; }
-        .inspo-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .inspo-body { display: grid; gap: 6px; padding: 10px; }
-
-        @media (max-width: 1000px) {
-          .custom-grid-2 { grid-template-columns: 1fr; }
-          .grid-3 { grid-template-columns: 1fr; }
-          .grid-2 { grid-template-columns: 1fr; }
-          .inspo-grid { grid-template-columns: 1fr; }
-        }
-      `}</style>
-    </section>
+    </div>
   );
 }

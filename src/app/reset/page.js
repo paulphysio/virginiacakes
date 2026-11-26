@@ -2,7 +2,10 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import { supabase } from "../../lib/supabaseClient";
+import { Loader } from "../../components/ProductCard";
+import { IconShield, IconArrowLeft, IconClose, IconCheck } from "../../components/Icons";
 
 function ResetContent() {
   const search = useSearchParams();
@@ -16,11 +19,8 @@ function ResetContent() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    // If Supabase redirects here with a recovery token, switch to update mode
-    const type = search.get("type");
-    if (type === "recovery") {
-      setMode("update");
-    }
+    // Supabase redirects here with a recovery token: switch to update mode
+    if (search.get("type") === "recovery") setMode("update");
   }, [search]);
 
   async function requestReset(e) {
@@ -29,7 +29,7 @@ function ResetContent() {
     setError("");
     setMessage("");
     try {
-      const redirectTo = window.location.origin + "/reset"; // will come back with type=recovery
+      const redirectTo = window.location.origin + "/reset"; // comes back with type=recovery
       const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
       if (error) throw error;
       setMessage("If an account exists for that email, a reset link has been sent.");
@@ -49,7 +49,7 @@ function ResetContent() {
       if (password !== confirm) throw new Error("Passwords do not match");
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
-      setMessage("Password updated. Redirecting to login...");
+      setMessage("Password updated. Redirecting to sign in…");
       setTimeout(() => router.replace("/login"), 1400);
     } catch (err) {
       setError(err?.message || "Unable to update password");
@@ -58,64 +58,55 @@ function ResetContent() {
     }
   }
 
-  return (
-    <section className="section">
-      <div className="container" style={{ maxWidth: 520 }}>
-        <h2 className="section-title">{mode === "request" ? "Reset Password" : "Set New Password"}</h2>
-        <div className="card" style={{ padding: 20 }}>
-          {mode === "request" ? (
-            <form onSubmit={requestReset} style={{ display: "grid", gap: 12 }}>
-              <label className="field">
-                <span>Email</span>
-                <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-              </label>
-              {error && <div className="message error-message">{error}</div>}
-              {message && <div className="message success-message">{message}</div>}
-              <button className="btn btn-gold" type="submit" disabled={loading}>{loading ? "Please wait..." : "Send reset link"}</button>
-            </form>
-          ) : (
-            <form onSubmit={updatePassword} style={{ display: "grid", gap: 12 }}>
-              <label className="field">
-                <span>New Password</span>
-                <input className="input" type="password" minLength={6} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter new password" />
-              </label>
-              <label className="field">
-                <span>Confirm Password</span>
-                <input className="input" type="password" minLength={6} required value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Re-enter new password" />
-              </label>
-              {error && <div className="message error-message">{error}</div>}
-              {message && <div className="message success-message">{message}</div>}
-              <button className="btn btn-gold" type="submit" disabled={loading}>{loading ? "Please wait..." : "Update password"}</button>
-            </form>
-          )}
-        </div>
-      </div>
+  const feedback = (
+    <>
+      {error && <div className="alert alert-error" role="alert"><IconClose size={16} /> {error}</div>}
+      {message && <div className="alert alert-success"><IconCheck size={16} /> {message}</div>}
+    </>
+  );
 
-      <style jsx>{`
-        .message { 
-          padding: 12px 16px; 
-          border-radius: 10px; 
-          font-size: 0.9rem; 
-          font-weight: 600;
-        }
-        .error-message { 
-          background: #fee2e2; 
-          color: #991b1b; 
-          border: 1px solid #fecaca;
-        }
-        .success-message { 
-          background: #d1fae5; 
-          color: #065f46; 
-          border: 1px solid #a7f3d0;
-        }
-      `}</style>
-    </section>
+  return (
+    <div className="container" style={{ maxWidth: 520, paddingBottom: 40 }}>
+      <header className="page-head">
+        <div className="empty-art" style={{ margin: "0 auto 18px", width: 92, height: 92 }}><IconShield size={36} /></div>
+        <h1 style={{ fontSize: "clamp(2rem, 5vw, 2.8rem)" }}>{mode === "request" ? "Reset password" : "Set a new password"}</h1>
+        <p>{mode === "request" ? "We'll email you a secure link." : "Choose something memorable (but not 'cake')."}</p>
+      </header>
+      <div className="card card-pad rim">
+        {mode === "request" ? (
+          <form onSubmit={requestReset} style={{ display: "grid", gap: 14 }}>
+            <label className="field">
+              <span>Email</span>
+              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" />
+            </label>
+            {feedback}
+            <button className="btn btn-gold btn-lg btn-block" type="submit" disabled={loading}>{loading ? "Please wait…" : "Send reset link"}</button>
+          </form>
+        ) : (
+          <form onSubmit={updatePassword} style={{ display: "grid", gap: 14 }}>
+            <label className="field">
+              <span>New password</span>
+              <input type="password" minLength={6} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter new password" autoComplete="new-password" />
+            </label>
+            <label className="field">
+              <span>Confirm password</span>
+              <input type="password" minLength={6} required value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Re-enter new password" autoComplete="new-password" />
+            </label>
+            {feedback}
+            <button className="btn btn-gold btn-lg btn-block" type="submit" disabled={loading}>{loading ? "Please wait…" : "Update password"}</button>
+          </form>
+        )}
+      </div>
+      <p style={{ textAlign: "center", marginTop: 18 }}>
+        <Link href="/login" className="link" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><IconArrowLeft size={15} /> Back to sign in</Link>
+      </p>
+    </div>
   );
 }
 
 export default function ResetPage() {
   return (
-    <Suspense fallback={<section className="section"><div className="container" style={{ maxWidth: 520 }}><p className="muted">Loading...</p></div></section>}>
+    <Suspense fallback={<Loader />}>
       <ResetContent />
     </Suspense>
   );

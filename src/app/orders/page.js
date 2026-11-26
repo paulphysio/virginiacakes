@@ -2,7 +2,9 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { supabase } from "../../lib/supabaseClient";
+import { IconBox } from "../../components/Icons";
 
 export default function OrdersPage() {
   const router = useRouter();
@@ -14,13 +16,20 @@ export default function OrdersPage() {
   }, [router]);
 
   return (
-    <section className="section">
-      <div className="container">
-        <h2 className="section-title">Your Orders</h2>
-        <div className="card" style={{ padding: 20 }}>
-          <p className="muted">You have no orders yet.</p>
+    <div className="container-narrow" style={{ paddingBottom: 40 }}>
+      <header className="page-head">
+        <span className="eyebrow">Orders</span>
+        <h1>Your orders</h1>
+      </header>
+      <div className="card empty">
+        <div className="empty-art"><IconBox size={40} /></div>
+        <h3>No orders yet</h3>
+        <p>Your order history lives in Transactions once you&rsquo;ve checked out.</p>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+          <Link href="/transactions" className="btn btn-outline">Transactions</Link>
+          <Link href="/cakes" className="btn btn-gold">Browse cakes</Link>
         </div>
       </div>
-    </section>
+    </div>
   );
 }

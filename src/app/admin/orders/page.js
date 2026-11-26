@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabaseClient";
+import { toast } from "../../../lib/toast";
+import { Loader } from "../../../components/ProductCard";
 
 export default function AdminOrdersApprovalPage() {
   const router = useRouter();
@@ -82,9 +84,9 @@ export default function AdminOrdersApprovalPage() {
       if (!res.ok) throw new Error(json?.error || "Confirm failed");
       // Remove from list
       setPending((prev) => prev.filter((t) => t.id !== transferId));
-      alert(`Order created successfully. Order ID: ${json.orderId}`);
+      toast({ tone: "success", title: "Order created", message: `Order ID: ${json.orderId}` });
     } catch (e) {
-      alert(e?.message || "Unable to confirm transfer");
+      toast({ tone: "error", title: "Unable to confirm transfer", message: e?.message });
     } finally {
       setConfirmingId(null);
     }
@@ -102,91 +104,65 @@ export default function AdminOrdersApprovalPage() {
   }, [pending, search]);
 
   return (
-    <section className="section">
-      <div className="container" style={{ maxWidth: 1024 }}>
-        <div className="section-head" style={{ marginBottom: 16 }}>
-          <h2 className="section-title">Admin – Approve Orders</h2>
-          <p className="muted">Review bank transfer submissions, view proofs, and confirm to create orders.</p>
+    <>
+      <div className="admin-header">
+        <div>
+          <h1>Approve Orders</h1>
+          <p>Review bank transfer submissions, view proofs, and confirm to create orders.</p>
         </div>
-
-        <div className="card" style={{ padding: 16, display: "grid", gap: 12 }}>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-            <input
-              type="text"
-              placeholder="Search by name, phone, ref or amount"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{
-                padding: "10px 12px",
-                border: "1px solid #eee",
-                borderRadius: 10,
-                outline: "none",
-                minWidth: 260,
-              }}
-            />
-            <button className="btn" onClick={loadPending}>Refresh</button>
-          </div>
-
-          {loading ? (
-            <p className="muted">Loading...</p>
-          ) : error ? (
-            <div style={{ color: "#b00020" }}>{error}</div>
-          ) : filtered.length === 0 ? (
-            <p className="muted">No pending transfers.</p>
-          ) : (
-            <div style={{ display: "grid", gap: 14 }}>
-              {filtered.map((t) => {
-                const dataUrl = `data:${t.proof_mime || "image/jpeg"};base64,${t.proof_base64}`;
-                const when = t.paid_at ? new Date(t.paid_at).toLocaleString() : "N/A";
-                return (
-                  <div key={t.id} style={{
-                    border: "1px solid #F8C8DC",
-                    padding: 12,
-                    borderRadius: 12,
-                    background: "#fff5f8",
-                    display: "grid",
-                    gridTemplateColumns: "140px 1fr auto",
-                    gap: 12,
-                    alignItems: "center",
-                  }}>
-                    <div>
-                      <img src={dataUrl} alt="Proof" style={{ width: 140, height: 140, objectFit: "cover", borderRadius: 10, border: "1px solid #eee" }} />
-                    </div>
-                    <div style={{ display: "grid", gap: 6 }}>
-                      <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-                        <div><strong>Name:</strong> {t.payer_name}</div>
-                        <div><strong>Phone:</strong> {t.phone}</div>
-                        <div><strong>Ref:</strong> {t.transfer_reference || "N/A"}</div>
-                      </div>
-                      <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-                        <div><strong>Amount:</strong> ₦{Number(t.amount_naira || 0).toLocaleString("en-NG")}</div>
-                        <div><strong>Paid At:</strong> {when}</div>
-                        <div><strong>Size:</strong> {(t.proof_size/1024).toFixed(0)} KB</div>
-                      </div>
-                      <div className="muted" style={{ fontSize: 12 }}>Submitted: {new Date(t.created_at).toLocaleString()}</div>
-                    </div>
-                    <div style={{ display: "grid", gap: 10, justifyItems: "end" }}>
-                      <button
-                        className="btn btn-gold"
-                        onClick={() => confirmTransfer(t.id)}
-                        disabled={confirmingId === t.id}
-                      >
-                        {confirmingId === t.id ? "Confirming..." : "Confirm & Create Order"}
-                      </button>
-                      <a
-                        className="btn btn-outline"
-                        href={dataUrl}
-                        download={`proof-${t.id}.jpg`}
-                        target="_blank" rel="noopener noreferrer"
-                      >Download Proof</a>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <button className="btn btn-outline" onClick={loadPending}>Refresh</button>
       </div>
-    </section>
+
+      <div className="admin-section">
+        <div className="search-bar">
+          <input
+            type="text"
+            placeholder="Search by name, phone, ref or amount"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="search-input"
+          />
+        </div>
+
+        {loading ? (
+          <Loader label="Loading transfers…" />
+        ) : error ? (
+          <div className="error-box">{error}</div>
+        ) : filtered.length === 0 ? (
+          <p className="no-data">No pending transfers.</p>
+        ) : (
+          <div className="transfers-list">
+            {filtered.map((t) => {
+              const dataUrl = `data:${t.proof_mime || "image/jpeg"};base64,${t.proof_base64}`;
+              const when = t.paid_at ? new Date(t.paid_at).toLocaleString() : "N/A";
+              return (
+                <div key={t.id} className="transfer-card">
+                  <div className="transfer-proof"><img src={dataUrl} alt="Proof" /></div>
+                  <div className="transfer-details">
+                    <div className="transfer-row">
+                      <div className="detail-item"><span className="detail-label">Name</span><span className="detail-value">{t.payer_name}</span></div>
+                      <div className="detail-item"><span className="detail-label">Phone</span><span className="detail-value">{t.phone}</span></div>
+                      <div className="detail-item"><span className="detail-label">Ref</span><span className="detail-value">{t.transfer_reference || "N/A"}</span></div>
+                    </div>
+                    <div className="transfer-row">
+                      <div className="detail-item"><span className="detail-label">Amount</span><span className="detail-value amount">₦{Number(t.amount_naira || 0).toLocaleString("en-NG")}</span></div>
+                      <div className="detail-item"><span className="detail-label">Paid at</span><span className="detail-value">{when}</span></div>
+                      <div className="detail-item"><span className="detail-label">Size</span><span className="detail-value">{(t.proof_size / 1024).toFixed(0)} KB</span></div>
+                    </div>
+                    <div className="transfer-meta">Submitted: {new Date(t.created_at).toLocaleString()}</div>
+                  </div>
+                  <div className="transfer-actions">
+                    <button className="btn btn-gold" onClick={() => confirmTransfer(t.id)} disabled={confirmingId === t.id}>
+                      {confirmingId === t.id ? "Confirming…" : "Confirm & Create Order"}
+                    </button>
+                    <a className="btn btn-outline" href={dataUrl} download={`proof-${t.id}.jpg`} target="_blank" rel="noopener noreferrer">Download Proof</a>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </>
   );
 }

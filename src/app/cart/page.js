@@ -2,12 +2,12 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { supabase } from "../../lib/supabaseClient";
-import {
-  getCartWithItems,
-  updateItemQuantity,
-  removeItem,
-} from "../../lib/cart";
+import { getCartWithItems, updateItemQuantity, removeItem } from "../../lib/cart";
+import { formatNaira } from "../../lib/format";
+import { Loader } from "../../components/ProductCard";
+import { IconBag, IconMinus, IconPlus, IconTrash, IconArrowRight, IconShield } from "../../components/Icons";
 
 export default function CartPage() {
   const router = useRouter();
@@ -15,13 +15,13 @@ export default function CartPage() {
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
+  const [busyId, setBusyId] = useState(null);
 
   const load = useCallback(async (uid) => {
-    setLoading(true);
     try {
       const { items, total_naira } = await getCartWithItems(uid);
-      setItems(items);
-      setTotal(total_naira);
+      setItems(items || []);
+      setTotal(total_naira || 0);
     } finally {
       setLoading(false);
     }
@@ -37,62 +37,104 @@ export default function CartPage() {
 
   async function onQtyChange(id, qty) {
     if (!userId) return;
-    await updateItemQuantity(userId, id, qty);
-    await load(userId);
+    setBusyId(id);
+    try {
+      await updateItemQuantity(userId, id, qty);
+      await load(userId);
+      window.dispatchEvent(new CustomEvent("cart:updated"));
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function onRemove(id) {
     if (!userId) return;
-    await removeItem(userId, id);
-    await load(userId);
+    setBusyId(id);
+    try {
+      await removeItem(userId, id);
+      await load(userId);
+      window.dispatchEvent(new CustomEvent("cart:updated"));
+    } finally {
+      setBusyId(null);
+    }
   }
 
+  const count = items.reduce((n, it) => n + (it.quantity || 0), 0);
+
   return (
-    <section className="section">
-      <div className="container">
-        <h2 className="section-title">Your Cart</h2>
-        <div className="card" style={{ padding: 20 }}>
-          {loading ? (
-            <p className="muted">Loading...</p>
-          ) : items.length === 0 ? (
-            <>
-              <p className="muted">Your cart is currently empty.</p>
-              <div style={{ marginTop: 12 }}>
-                <a href="/cakes" className="btn btn-gold">Browse Cakes</a>
-              </div>
-            </>
-          ) : (
-            <div className="cart-list" style={{ display: "grid", gap: 12 }}>
-              {items.map((it) => (
-                <div key={it.id} className="cart-row" style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 12, alignItems: "center" }}>
+    <div className="container" style={{ paddingBottom: 40 }}>
+      <header className="page-head">
+        <span className="eyebrow">Your box</span>
+        <h1>Your <span className="ital">cart</span></h1>
+        {!loading && items.length > 0 && <p>{count} {count === 1 ? "item" : "items"}, ready when you are.</p>}
+      </header>
+
+      {loading ? (
+        <Loader label="Opening your cart…" />
+      ) : items.length === 0 ? (
+        <div className="card empty" style={{ maxWidth: 620, margin: "0 auto" }}>
+          <div className="empty-art"><IconBag size={40} /></div>
+          <h3>Your cart is light as a sponge</h3>
+          <p>Nothing in here yet. Let&rsquo;s find you something irresistible.</p>
+          <Link href="/cakes" className="btn btn-gold">Browse cakes <IconArrowRight size={16} /></Link>
+        </div>
+      ) : (
+        <div className="split">
+          <div className="line-items">
+            {items.map((it, i) => {
+              const price = it.product?.price_naira || 0;
+              return (
+                <div key={it.id} className="line-item glass" style={{ animationDelay: `${i * 60}ms`, opacity: busyId === it.id ? 0.6 : 1 }}>
+                  <div className="line-item-media">
+                    <img src={it.product?.image_url || "/chocolate_cake.jpg"} alt={it.product?.name || "Item"} />
+                  </div>
                   <div>
-                    <div style={{ fontWeight: 600 }}>{it.product?.name || "Item"}</div>
-                    {typeof it.product?.price_cents === "number" && (
-                      <div className="muted">{(it.product.price_cents / 100).toLocaleString(undefined, { style: "currency", currency: "USD" })}</div>
-                    )}
+                    <h3>{it.product?.name || "Item"}</h3>
+                    <span className="unit">{formatNaira(price)} each</span>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <button className="btn btn-outline btn-sm" onClick={() => onQtyChange(it.id, Math.max(1, it.quantity - 1))}>-</button>
-                    <span>{it.quantity}</span>
-                    <button className="btn btn-outline btn-sm" onClick={() => onQtyChange(it.id, it.quantity + 1)}>+</button>
-                  </div>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button className="btn btn-outline btn-sm" onClick={() => onRemove(it.id)}>Remove</button>
+                  <div className="line-item-end">
+                    <span className="line-total">{formatNaira(price * it.quantity)}</span>
+                    <div className="line-item-controls">
+                      <div className="stepper">
+                        <button
+                          type="button"
+                          aria-label="Decrease quantity"
+                          disabled={busyId === it.id || it.quantity <= 1}
+                          onClick={() => onQtyChange(it.id, Math.max(1, it.quantity - 1))}
+                        >
+                          <IconMinus size={14} />
+                        </button>
+                        <output aria-live="polite">{it.quantity}</output>
+                        <button type="button" aria-label="Increase quantity" disabled={busyId === it.id} onClick={() => onQtyChange(it.id, it.quantity + 1)}>
+                          <IconPlus size={14} />
+                        </button>
+                      </div>
+                      <button type="button" className="icon-btn is-danger" aria-label={`Remove ${it.product?.name || "item"}`} disabled={busyId === it.id} onClick={() => onRemove(it.id)}>
+                        <IconTrash size={17} />
+                      </button>
+                    </div>
                   </div>
                 </div>
+              );
+            })}
+          </div>
+
+          <aside className="sticky-col">
+            <div className="summary glass rim">
+              <h3>Summary</h3>
+              {items.map((it) => (
+                <div key={it.id} className="summary-row">
+                  <span>{it.product?.name} × {it.quantity}</span>
+                  <span>{formatNaira((it.product?.price_naira || 0) * it.quantity)}</span>
+                </div>
               ))}
-              <hr style={{ border: 0, borderTop: "1px solid #eee", margin: "6px 0" }} />
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div style={{ fontWeight: 700 }}>Total</div>
-                <div style={{ fontWeight: 700 }}>{new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(total)}</div>
-              </div>
-              <div style={{ textAlign: "right" }}>
-                <a href="/checkout" className="btn btn-gold">Proceed to Checkout</a>
-              </div>
+              <div className="summary-total"><span>Total</span><span>{formatNaira(total)}</span></div>
+              <Link href="/checkout" className="btn btn-gold btn-lg btn-block">Checkout <IconArrowRight size={18} /></Link>
+              <p className="summary-note"><IconShield size={14} /> Pay by bank transfer. We confirm every order.</p>
             </div>
-          )}
+          </aside>
         </div>
-      </div>
-    </section>
+      )}
+    </div>
   );
 }

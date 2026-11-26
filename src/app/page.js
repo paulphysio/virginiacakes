@@ -1,720 +1,375 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "../lib/supabaseClient";
-import { addItemByProductId } from "../lib/cart";
+import { addToCart } from "../lib/shop";
+import ProductCard, { ProductSkeletons } from "../components/ProductCard";
+import {
+  IconArrowLeft, IconArrowRight, IconArrowUpRight, IconAward, IconLeaf, IconSparkle, IconTruck,
+  IconStar, IconPencilRuler, IconWhisk, IconShield, IconClock, IconCake, Stars,
+} from "../components/Icons";
 
-const MobileCTA = () => {
-  const [mounted, setMounted] = useState(false);
-  const ctaRef = useRef(null);
-  
-  useEffect(() => { 
-    setMounted(true); 
-  }, []);
-  
-  // Ensure CTA stays visible on mobile - prevent any scroll hiding
-  useEffect(() => {
-    if (!mounted || !ctaRef.current) return;
-    const cta = ctaRef.current;
-    
-    // Force visibility on mobile
-    const ensureVisible = () => {
-      if (window.innerWidth <= 1024) {
-        cta.style.display = 'flex';
-        cta.style.position = 'fixed';
-        cta.style.bottom = '0';
-        cta.style.left = '0';
-        cta.style.right = '0';
-        cta.style.zIndex = '1200';
-        cta.style.visibility = 'visible';
-        cta.style.opacity = '1';
-      }
-    };
-    
-    ensureVisible();
-    window.addEventListener('scroll', ensureVisible, { passive: true });
-    window.addEventListener('resize', ensureVisible, { passive: true });
-    
-    return () => {
-      window.removeEventListener('scroll', ensureVisible);
-      window.removeEventListener('resize', ensureVisible);
-    };
-  }, [mounted]);
-  
-  if (!mounted || typeof document === 'undefined') return null;
-  return createPortal(
-    <div ref={ctaRef} className="mobile-cta" aria-hidden="true">
-      <a href="#cakes" className="btn btn-primary">Order Now</a>
-      <Link href="/custom-order" className="btn btn-outline">Custom Cake</Link>
-    </div>,
-    document.body
-  );
-};
-export const dynamic = "force-dynamic";
+const STORAGE_BASE = "https://fbjnqxtwwkoxxogtqfzv.supabase.co/storage/v1/object/public/product-images";
 
-// Currency formatter available to all components in this module
-function formatNaira(amount) {
-  try {
-    return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(amount || 0);
-  } catch {
-    return `₦${amount?.toLocaleString?.() ?? amount ?? 0}`;
-  }
-}
+const CATEGORIES = [
+  { slug: "foil-cake", name: "Foil Cake", note: "Our signature, sealed in shine", image_url: `${STORAGE_BASE}/foil-cakes.jfif` },
+  { slug: "bento", name: "Bento", note: "Little boxes, big feelings", image_url: `${STORAGE_BASE}/bento1.jfif` },
+  { slug: "cupcakes", name: "Cupcakes", note: "Swirled to order", image_url: `${STORAGE_BASE}/cupcake2.jfif` },
+  { slug: "banana-bread", name: "Banana Bread", note: "Moist, warm, honest", image_url: `${STORAGE_BASE}/banana-bread-collections2.jfif` },
+  { slug: "food-tray", name: "Food Tray", note: "For the whole table", image_url: `${STORAGE_BASE}/food-tray-collection.jfif` },
+];
+
+const FLAVOURS = ["Red Velvet", "Vanilla Bean", "Chocolate Fudge", "Banana Bread", "Foil Cakes", "Bento Boxes", "Cupcakes", "Small Chops", "Waffles", "Food Trays"];
+
+const TESTIMONIALS = [
+  { quote: "The most exquisite cake I've ever tasted. Presentation and flavor were flawless.", name: "Charlotte R.", rating: 5 },
+  { quote: "Elegant design and delivered perfectly on time. Our guests were impressed.", name: "Daniel A.", rating: 5 },
+  { quote: "Refined flavors, not overly sweet, just perfect. Will be ordering again.", name: "Sophia L.", rating: 5 },
+];
+const QUOTE_MS = 6000;
+
+const PRODUCT_FIELDS = "id, name, description, image_url, price_naira, rating, views, is_active";
 
 export default function Home() {
-  const [activeTestimonial, setActiveTestimonial] = useState(0);
+  const router = useRouter();
   const [featured, setFeatured] = useState([]);
   const [featuredError, setFeaturedError] = useState("");
   const [featuredLoading, setFeaturedLoading] = useState(true);
-  const router = useRouter();
+  const [activeQuote, setActiveQuote] = useState(0);
+  const stageRef = useRef(null);
+  const shelfRef = useRef(null);
 
-  // Normalize featured list for rendering
-  const displayProds = useMemo(() => Array.isArray(featured) ? featured : [], [featured]);
-
-  // Navbar is globally rendered via RootLayout
-
-  // Testimonials data (constant)
-  const testimonials = [
-    {
-      quote:
-        "The most exquisite cake I've ever tasted. Presentation and flavor were flawless.",
-      name: "Charlotte R.",
-      rating: 5,
-    },
-    {
-      quote:
-        "Elegant design and delivered perfectly on time. Our guests were impressed.",
-      name: "Daniel A.",
-      rating: 5,
-    },
-    {
-      quote:
-        "Refined flavors, not overly sweet, just perfect. Will be ordering again.",
-      name: "Sophia L.",
-      rating: 5,
-    },
-  ];
-
-  // Categories Spotlight: dynamic from DB with graceful fallback
-  // Override category card images (except for custom-cake) with Supabase Storage files
-  const STORAGE_BASE = "https://fbjnqxtwwkoxxogtqfzv.supabase.co/storage/v1/object/public/product-images";
-  const CATEGORY_IMAGE_OVERRIDES = useMemo(() => ({
-    // Do NOT override custom-cake per requirement
-    "foil-cake": `${STORAGE_BASE}/foil-cakes.jfif`,
-    "cupcakes": `${STORAGE_BASE}/cupcake2.jfif`,
-    "bento": `${STORAGE_BASE}/bento1.jfif`,
-    "cakelets": `${STORAGE_BASE}/cakelets-collection.jfif`,
-    "banana-bread": `${STORAGE_BASE}/banana-bread-collections2.jfif`,
-    "food-tray": `${STORAGE_BASE}/food-tray-collection.jfif`,
-    // Snack tray maps to small-chops
-    "small-chops": `${STORAGE_BASE}/snack-tray.jfif`,
-    "waffle": `${STORAGE_BASE}/waffles-collections.jfif`,
-  }), []);
-
-  const FALLBACK_CATS = [
-    { slug: "custom-cake", name: "Custom Cake", image_url: "/custom_cake.jpg" },
-    { slug: "foil-cake", name: "Foil Cake", image_url: CATEGORY_IMAGE_OVERRIDES["foil-cake"] || "/redvelvet.jpg" },
-    { slug: "cupcakes", name: "Cupcakes", image_url: CATEGORY_IMAGE_OVERRIDES["cupcakes"] || "/cupcakes.jpg" },
-    { slug: "bento", name: "Bento", image_url: CATEGORY_IMAGE_OVERRIDES["bento"] || "/hero_cake.jpg" },
-    { slug: "cakelets", name: "Cakelets", image_url: CATEGORY_IMAGE_OVERRIDES["cakelets"] || "/chocolate_cake.jpg" },
-    { slug: "banana-bread", name: "Banana Bread", image_url: CATEGORY_IMAGE_OVERRIDES["banana-bread"] || "/chocolate_cake.jpg" },
-    { slug: "food-tray", name: "Food Tray", image_url: CATEGORY_IMAGE_OVERRIDES["food-tray"] || "/wedding_cake.jpg" },
-    { slug: "small-chops", name: "Small Chops", image_url: CATEGORY_IMAGE_OVERRIDES["small-chops"] || "/cupcakes.jpg" },
-    { slug: "waffle", name: "Waffle", image_url: CATEGORY_IMAGE_OVERRIDES["waffle"] || "/hero_cake.jpg" },
-  ];
-  const [cats, setCats] = useState(FALLBACK_CATS);
-  const [catsLoading, setCatsLoading] = useState(true);
-  const DISPLAY_ORDER = useMemo(() => [
-    "foil-cake",
-    "bento",
-    "cupcakes",
-    "banana-bread",
-    "food-tray",
-  ], []);
-  const NAME_MAP = useMemo(() => ({
-    "foil-cake": "Foil Cake",
-    "bento": "Bento",
-    "cupcakes": "Cupcakes",
-    "banana-bread": "Banana Bread",
-    "food-tray": "Food Tray",
-    "waffle": "Waffle",
-  }), []);
-  // Simple category list for Shop by Category section
-  const displayCats = useMemo(() => (
-    DISPLAY_ORDER.map((slug) => ({
-      slug,
-      name: NAME_MAP[slug] || slug,
-      image_url: CATEGORY_IMAGE_OVERRIDES[slug] || "/hero_cake.jpg",
-    }))
-  ), [DISPLAY_ORDER, NAME_MAP, CATEGORY_IMAGE_OVERRIDES]);
-
-  // Carousel functionality
-  const carouselRef = useRef(null);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
-  const [catSlidesPerView, setCatSlidesPerView] = useState(1);
-
-  // Signature Creations carousel
-  const sigCarouselRef = useRef(null);
-  const [sigIndex, setSigIndex] = useState(0);
-  const [sigAuto, setSigAuto] = useState(true);
-  const [sigSlidesPerView, setSigSlidesPerView] = useState(1);
-
-  // Responsive slides per view for Signature carousel
+  // Featured products: is_show → isShow → most-viewed active products
   useEffect(() => {
-    const updateSpv = () => {
-      if (typeof window === 'undefined') return;
-      const spv = window.innerWidth >= 1024 ? 3 : 1;
-      setSigSlidesPerView(spv);
-      setCatSlidesPerView(spv);
-    };
-    updateSpv();
-    window.addEventListener('resize', updateSpv);
-    return () => window.removeEventListener('resize', updateSpv);
-  }, []);
-
-  // Auto-scroll categories by page every 3s
-  useEffect(() => {
-    if (!isAutoPlaying) return;
-    if (displayCats.length <= catSlidesPerView) return;
-    const interval = setInterval(() => {
-      setCurrentIndex((prev) => {
-        const maxIndex = Math.max(displayCats.length - catSlidesPerView, 0);
-        return prev >= maxIndex ? 0 : prev + 1;
-      });
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [isAutoPlaying, displayCats.length, catSlidesPerView]);
-
-  // Handle manual navigation
-  const goToSlide = (index) => {
-    const maxIndex = Math.max(displayCats.length - catSlidesPerView, 0);
-    let next = index;
-    if (index > maxIndex) next = 0;
-    if (index < 0) next = maxIndex;
-    setCurrentIndex(next);
-    setIsAutoPlaying(false);
-    // Resume autoplay after 5 seconds
-    setTimeout(() => setIsAutoPlaying(true), 5000);
-  };
-
-  const nextSlide = () => {
-    goToSlide((currentIndex + 1) % displayCats.length);
-  };
-
-  const prevSlide = () => {
-    goToSlide(currentIndex === 0 ? displayCats.length - 1 : currentIndex - 1);
-  };
-
-  // Signature carousel controls
-  const sigGoTo = (index) => {
-    const count = displayProds.length;
-    const maxIndex = Math.max(count - sigSlidesPerView, 0);
-    const clamped = Math.min(Math.max(index, 0), maxIndex);
-    setSigIndex(clamped);
-    setSigAuto(false);
-    // Resume autoplay after 5s
-    setTimeout(() => setSigAuto(true), 5000);
-  };
-
-  const sigNext = () => sigGoTo(sigIndex + 1);
-  const sigPrev = () => sigGoTo(sigIndex - 1);
-
-  // Signature autoplay
-  useEffect(() => {
-    if (!sigAuto || displayProds.length <= sigSlidesPerView) return;
-    const id = setInterval(() => {
-      setSigIndex((i) => {
-        const maxIndex = Math.max(displayProds.length - sigSlidesPerView, 0);
-        return i >= maxIndex ? 0 : i + 1;
-      });
-    }, 4000);
-    return () => clearInterval(id);
-  }, [sigAuto, displayProds.length, sigSlidesPerView]);
-  useEffect(() => {
-    (async () => {
-      const { data, error } = await supabase
-        .from("categories")
-        .select("slug, name, image_url, position")
-        .order("position", { ascending: true });
-      if (!error && data && data.length) {
-        // Apply image overrides by slug, but keep custom-cake as-is
-        const mapped = data.map((c) => ({
-          ...c,
-          image_url:
-            c.slug === "custom-cake"
-              ? c.image_url || "/custom_cake.jpg"
-              : CATEGORY_IMAGE_OVERRIDES[c.slug] || c.image_url,
-        }));
-        setCats(mapped);
-      }
-      setCatsLoading(false);
-    })();
-  }, [CATEGORY_IMAGE_OVERRIDES]);
-
-
-  useEffect(() => {
-    // Intersection Observer for fade/slide animations
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("in-view");
-            io.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.15 }
-    );
-    // Observe all current reveal elements (handles elements added after loading completes)
-    document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, [catsLoading, featuredLoading]);
-
-  useEffect(() => {
-    // Simple auto-play for testimonials
-    const id = setInterval(() => {
-      setActiveTestimonial((prev) => (prev + 1) % testimonials.length);
-    }, 5000);
-    return () => clearInterval(id);
-  }, [testimonials.length]);
-
-  useEffect(() => {
-    // Load featured products (supports snake_case is_show and camelCase isShow)
     (async () => {
       setFeaturedLoading(true);
       const { data, error } = await supabase
         .from("products")
-        .select("id, name, description, image_url, price_naira, rating, views, is_show, is_active")
+        .select(`${PRODUCT_FIELDS}, is_show`)
         .eq("is_show", true)
         .eq("is_active", true)
         .limit(8);
-      if (error) {
-        console.error("Failed to load featured products:", error);
-        // Try camelCase isShow first, then fallback to any active products
-        const { data: alt, error: altErr } = await supabase
-          .from("products")
-          .select("id, name, description, image_url, price_naira, rating, views, is_active")
-          .eq("isShow", true)
-          .eq("is_active", true)
-          .limit(8);
-        if (!altErr && alt && alt.length > 0) {
-          setFeatured(alt);
-          setFeaturedLoading(false);
-          return;
-        }
-        const { data: fallback, error: fbErr } = await supabase
-          .from("products")
-          .select("id, name, description, image_url, price_naira, rating, views, is_show, is_active")
-          .eq("is_active", true)
-          .order("views", { ascending: false })
-          .limit(8);
-        if (fbErr) {
-          setFeaturedError(error.message || "Unable to load featured products");
-          setFeatured([]);
-        } else {
-          setFeatured(fallback || []);
-        }
-      } else if (!data || data.length === 0) {
-        // Try camelCase isShow next
-        const { data: alt2, error: alt2Err } = await supabase
-          .from("products")
-          .select("id, name, description, image_url, price_naira, rating, views, is_active")
-          .eq("isShow", true)
-          .eq("is_active", true)
-          .limit(8);
-        if (!alt2Err && alt2 && alt2.length > 0) {
-          setFeatured(alt2);
-          setFeaturedLoading(false);
-          return;
-        }
-        // Fallback: show any active cakes if no featured flagged yet
-        const { data: fallback, error: fbErr } = await supabase
-          .from("products")
-          .select("id, name, description, image_url, price_naira, rating, views, is_show, is_active")
-          .eq("is_active", true)
-          .order("views", { ascending: false })
-          .limit(8);
-        if (fbErr) {
-          console.error("Failed to load products fallback:", fbErr);
-          setFeaturedError(fbErr.message || "Unable to load products");
-          setFeatured([]);
-        } else {
-          setFeatured(fallback || []);
-        }
+      if (!error && data && data.length) {
+        setFeatured(data);
+        setFeaturedLoading(false);
+        return;
+      }
+      if (error) console.error("Failed to load featured products:", error);
+      const { data: alt, error: altErr } = await supabase
+        .from("products")
+        .select(PRODUCT_FIELDS)
+        .eq("isShow", true)
+        .eq("is_active", true)
+        .limit(8);
+      if (!altErr && alt && alt.length) {
+        setFeatured(alt);
+        setFeaturedLoading(false);
+        return;
+      }
+      const { data: fallback, error: fbErr } = await supabase
+        .from("products")
+        .select(PRODUCT_FIELDS)
+        .eq("is_active", true)
+        .order("views", { ascending: false })
+        .limit(8);
+      if (fbErr) {
+        console.error("Failed to load products fallback:", fbErr);
+        setFeaturedError(fbErr.message || "Unable to load products");
+        setFeatured([]);
       } else {
-        setFeatured(data || []);
+        setFeatured(fallback || []);
       }
       setFeaturedLoading(false);
     })();
   }, []);
 
-  
+  useEffect(() => {
+    const id = setTimeout(() => setActiveQuote((q) => (q + 1) % TESTIMONIALS.length), QUOTE_MS);
+    return () => clearTimeout(id);
+  }, [activeQuote]);
 
-  async function handleOrder(product) {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      router.push("/login?next=%23cakes");
-      return;
-    }
-    try {
-      await addItemByProductId(user.id, product.id, 1);
-      alert(`Added '${product.name || product.title}' to cart.`);
-      try {
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('cart:updated'));
-        }
-      } catch {}
-    } catch (e) {
-      alert(e?.message || "Unable to add to cart. Please try again.");
-    }
-  }
+  // Hero parallax: the stage pieces drift against the pointer at different depths
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || !window.matchMedia("(hover: hover)").matches) return;
+    let raf = 0;
+    const onMove = (e) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const r = el.getBoundingClientRect();
+        el.style.setProperty("--px", ((e.clientX - r.left) / r.width - 0.5).toFixed(3));
+        el.style.setProperty("--py", ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
+      });
+    };
+    const onLeave = () => { el.style.setProperty("--px", 0); el.style.setProperty("--py", 0); };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    document.addEventListener("pointerleave", onLeave);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerleave", onLeave);
+    };
+  }, []);
 
-  
+  const scrollShelf = (dir) => {
+    const el = shelfRef.current;
+    if (!el) return;
+    const card = el.firstElementChild;
+    const step = card ? card.getBoundingClientRect().width + 24 : el.clientWidth * 0.8;
+    el.scrollBy({ left: dir * step, behavior: "smooth" });
+  };
 
   return (
-    <div className="luxe-page">
-      {/* Hero Section */}
+    <div className="home">
+      {/* ------------------------------------------------------------ Hero */}
       <section id="home" className="hero">
         <div className="container hero-grid">
-          <div className="hero-text reveal slide-up">
-            <div className="badge">Winner • Bakers’ Choice Easter Bake‑Off Challenge</div>
-            <h1 className="gradient-text hero-title">Virginia&#39;s Cakes & Confectionery</h1>
-            <p>Handcrafted with premium ingredients and refined artistry. Delivered fresh, right on time.</p>
-            <div className="hero-ctas">
-              <a href="#cakes" className="btn btn-primary btn-lg" aria-label="Order cakes now">Order Now</a>
-              <Link href="/custom-order" className="btn btn-outline btn-lg" aria-label="Explore custom cake options">Custom Orders</Link>
+          <div className="hero-copy">
+            <span className="eyebrow is-gold reveal"><IconAward size={15} /> Winner · Bakers&rsquo; Choice Easter Bake&#8209;Off</span>
+            <span className="hero-kicker reveal" style={{ "--i": 1 }}>Virginia&rsquo;s Cakes &amp; Confectionery</span>
+            <h1 className="hero-title">
+              <span className="line"><span>Irresistibly</span></span>
+              <span className="line">
+                <span>
+                  <span className="piped ital">
+                    the best
+                    <svg className="squiggle" viewBox="0 0 300 30" preserveAspectRatio="none" aria-hidden>
+                      <path d="M4 20 C 40 4, 70 28, 104 14 S 170 2, 200 16 S 262 26, 296 8" />
+                    </svg>
+                  </span>,
+                </span>
+              </span>
+              <span className="line"><span>baked for you.</span></span>
+            </h1>
+            <p className="hero-lead reveal" style={{ "--i": 2 }}>
+              Handcrafted with premium ingredients and refined artistry. Foil cakes, bentos, cupcakes and
+              more — delivered fresh, right on time.
+            </p>
+            <div className="hero-ctas reveal" style={{ "--i": 3 }}>
+              <a href="#cakes" className="btn btn-gold btn-lg">Order now <IconArrowRight size={18} /></a>
+              <Link href="/custom-order" className="btn btn-outline btn-lg">Design a custom cake</Link>
             </div>
-            <ul className="trust">
-              <li>Trusted by 5k+ celebrants</li>
-              <li>Freshly baked daily</li>
-              <li>Secure checkout</li>
+            <ul className="trust reveal" style={{ "--i": 4 }}>
+              <li><span><IconStar size={14} /></span>Trusted by 5k+ celebrants</li>
+              <li><span><IconWhisk size={14} /></span>Freshly baked daily</li>
+              <li><span><IconShield size={14} /></span>Secure checkout</li>
             </ul>
           </div>
-          <div className="hero-media reveal slide-left">
-            <div className="hero-image-frame">
-              <img src="/hero_cake.jpg" alt="Featured luxury cake" className="hero-image" />
+
+          <div className="stage" ref={stageRef}>
+            <div className="stage-halo" aria-hidden />
+            <div className="stage-blob">
+              <img src="/hero_cake.jpg" alt="A pastel celebration table of Virginia's cakes and treats" />
             </div>
+            <div className="stage-ring" aria-hidden>
+              <div className="stage-ring-inner" />
+              <svg className="ring-text" viewBox="0 0 200 200">
+                <defs><path id="ring" d="M100,100 m-78,0 a78,78 0 1,1 156,0 a78,78 0 1,1 -156,0" /></defs>
+                <text><textPath href="#ring">Irresistibly the best • Freshly baked • Since day one •</textPath></text>
+              </svg>
+              <div className="stage-seal"><IconCake size={26} /></div>
+            </div>
+            <div className="float-card fc-fresh" aria-hidden>
+              <span className="live-dot" />
+              <div><strong>Baked this morning</strong><small>Out of the oven, into your box</small></div>
+            </div>
+            <div className="float-card fc-rating" aria-hidden>
+              <div className="fc-avatars"><span>C</span><span>D</span><span>S</span></div>
+              <div><Stars rating={5} size={13} /><small>5k+ happy celebrants</small></div>
+            </div>
+            <span className="stage-bubble sb-1" aria-hidden />
+            <span className="stage-bubble sb-2" aria-hidden />
+            <span className="stage-bubble sb-3" aria-hidden />
           </div>
         </div>
       </section>
 
-      {/* Categories Spotlight */}
-      <section className="section categories-spotlight">
+      {/* -------------------------------------------------------- Ribbons */}
+      <div className="ribbons" aria-hidden>
+        <div className="ribbon ribbon-b">
+          {[0, 1].map((k) => (
+            <div className="ribbon-track" key={k}>{FLAVOURS.map((f) => <span key={f}>{f}</span>)}</div>
+          ))}
+        </div>
+        <div className="ribbon ribbon-a">
+          {[0, 1].map((k) => (
+            <div className="ribbon-track" key={k}>{FLAVOURS.slice().reverse().map((f) => <span key={f}>{f}</span>)}</div>
+          ))}
+        </div>
+      </div>
+
+      {/* ------------------------------------------------------ Categories */}
+      <section className="section">
         <div className="container">
-          <h2 className="section-title reveal slide-up">Shop by Category</h2>
-          <p className="text-large reveal slide-up" style={{ textAlign: "center", marginBottom: "var(--space-xl)", color: "var(--foreground-secondary)" }}>
-            Explore our full range of indulgent treats beyond cakes.
-          </p>
-          {catsLoading && displayCats.length === 0 ? (
-            <div className="card-grid">
-              <div className="card skeleton" style={{ gridColumn: "1 / -1" }}>
-                <div className="skeleton-media" />
-                <div className="skeleton-lines"><div /><div /></div>
-              </div>
+          <div className="shelf-head">
+            <div>
+              <span className="eyebrow reveal">Shop by category</span>
+              <h2 className="reveal" style={{ "--i": 1 }}>Something for <span className="ital">every</span> craving</h2>
+              <p className="reveal" style={{ "--i": 2 }}>Explore our full range of indulgent treats — well beyond cakes.</p>
             </div>
-          ) : (
-            <div className="carousel-container categories-carousel">
-              <div className="carousel-wrapper" ref={carouselRef}>
-                <div 
-                  className="carousel-track" 
-                  style={{ transform: `translateX(-${currentIndex * (100 / catSlidesPerView)}%)` }}
-                >
-                  {displayCats.map((c) => (
-                    <div key={c.slug} className="carousel-slide">
-                      <Link href={`/categories/${c.slug}`} className="card reveal fade-in">
-                        <div className="card-media">
-                          <img src={c.image_url || "/hero_cake.jpg"} alt={c.name} onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/hero_cake.jpg"; }} />
-                        </div>
-                        <div className="card-body">
-                          <h3>{c.name}</h3>
-                          <p>Discover our {c.name.toLowerCase()} selection.</p>
-                          <span className="btn btn-primary btn-sm">Explore</span>
-                        </div>
-                      </Link>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <button className="carousel-btn carousel-btn-prev" aria-label="Previous categories" onClick={() => goToSlide(currentIndex - 1)}>
-                ‹
-              </button>
-              <button className="carousel-btn carousel-btn-next" aria-label="Next categories" onClick={() => goToSlide(currentIndex + 1)}>
-                ›
-              </button>
-              
-              {/* Dots indicator (page-based) */}
-              <div className="carousel-dots">
-                {Array.from({ length: Math.max(displayCats.length - catSlidesPerView + 1, 1) }).map((_, i) => (
-                  <button
-                    key={i}
-                    className={`carousel-dot ${i === currentIndex ? 'active' : ''}`}
-                    onClick={() => goToSlide(i)}
-                    aria-label={`Go to categories page ${i + 1}`}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-          <div style={{ textAlign: "center", marginTop: "var(--space-xl)" }} className="reveal slide-up">
-            <Link className="btn btn-gold btn-lg" href="/categories">View all categories</Link>
+            <Link href="/categories" className="btn btn-outline reveal" style={{ "--i": 2 }}>
+              All categories <IconArrowRight size={16} />
+            </Link>
           </div>
-        </div>
-      </section>
-
-      {/* Signature Creations */}
-      <section id="cakes" className="section signature-creations">
-        <div className="container">
-          <div className="signature-head">
-            <h2 className="section-title reveal slide-up">Signature Creations</h2>
-            <p className="text-large reveal slide-up" style={{ textAlign: "center", marginBottom: "var(--space-xl)", color: "var(--foreground-secondary)" }}>
-              Handcrafted masterpieces for life&#39;s most precious moments.
-            </p>
-          </div>
-          {featuredLoading ? (
-            <div className="sig-grid">
-              <div className="sig-card skeleton" style={{ gridColumn: "1 / -1" }}>
-                <div className="skeleton-media" />
-                <div className="skeleton-lines">
-                  <div />
-                  <div />
+          <div className="cat-bento">
+            {CATEGORIES.map((c, i) => (
+              <Link key={c.slug} href={`/categories/${c.slug}`} className="cat-tile reveal zoom" style={{ "--i": i }}>
+                <img
+                  src={c.image_url}
+                  alt={c.name}
+                  loading="lazy"
+                  onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/hero_cake.jpg"; }}
+                />
+                <div className="cat-plate">
+                  <div><h3>{c.name}</h3><small>{c.note}</small></div>
+                  <span className="cat-arrow"><IconArrowUpRight size={18} /></span>
                 </div>
-              </div>
-            </div>
-          ) : featured.length === 0 ? (
-            <div className="sig-grid">
-              <div className="sig-card" style={{ gridColumn: "1 / -1", textAlign: "center" }}>
-                <div className="sig-body">
-                  <h3>No featured cakes yet</h3>
-                  <p className="muted">
-                    {featuredError
-                      ? `Error: ${featuredError}`
-                      : "Please add cakes in your database with is_show = true and is_active = true."}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="carousel-container signature-creations">
-              <div className="carousel-wrapper" ref={sigCarouselRef}>
-                <div 
-                  className="carousel-track" 
-                  style={{ transform: `translateX(-${sigIndex * (100 / sigSlidesPerView)}%)` }}
-                >
-                  {displayProds.map((p, idx) => (
-                    <div key={p.id} className="carousel-slide">
-                      <SignatureCard product={p} isLarge={idx < 2} onOrder={handleOrder} />
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <button className="carousel-btn carousel-btn-prev" aria-label="Previous" onClick={sigPrev}>
-                ‹
-              </button>
-              <button className="carousel-btn carousel-btn-next" aria-label="Next" onClick={sigNext}>
-                ›
-              </button>
-              <div className="carousel-dots">
-                {Array.from({ length: Math.max(displayProds.length - sigSlidesPerView + 1, 1) }).map((_, i) => (
-                  <button 
-                    key={i} 
-                    className={`carousel-dot ${i === sigIndex ? 'active' : ''}`} 
-                    aria-label={`Go to slide ${i + 1}`}
-                    onClick={() => sigGoTo(i)}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* Bespoke Creations */}
-      <section className="section bespoke-section">
-        <div className="container-wide">
-          <div className="bespoke-wrapper">
-            {/* Left Column - Visual Showcase */}
-            <div className="showcase-column reveal slide-left">
-              <div className="showcase-header">
-                <span className="showcase-label">From Thought to Taste</span>
-                <h2>Artistry Meets <br />Culinary Excellence</h2>
-              </div>
-              
-              <div className="visual-grid">
-                <div className="main-visual">
-                  <img 
-                    src="/wedding_cake.jpg" 
-                    alt="Bespoke cake artistry" 
-                    onError={(e) => { 
-                      e.currentTarget.onerror = null; 
-                      e.currentTarget.src = "/hero_cake.jpg"; 
-                    }}
-                  />
-                </div>
-                <div className="accent-visuals">
-                  <div className="accent-item">
-                    <img 
-                      src="/chocolate_cake.jpg" 
-                      alt="Detail work" 
-                      onError={(e) => { 
-                        e.currentTarget.onerror = null; 
-                        e.currentTarget.src = "/hero_cake.jpg"; 
-                      }}
-                    />
-                  </div>
-                  <div className="accent-item">
-                    <img 
-                      src="/redvelvet.jpg" 
-                      alt="Finishing touches" 
-                      onError={(e) => { 
-                        e.currentTarget.onerror = null; 
-                        e.currentTarget.src = "/hero_cake.jpg"; 
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Column - Content */}
-            <div className="content-column reveal slide-right">
-              <div className="content-inner">
-                <p className="lead-text">
-                  Transform your vision into an edible masterpiece. Our master pâtissiers collaborate 
-                  with you to design exceptional cakes that serve as centerpieces for life&#39;s most 
-                  significant moments.
-                </p>
-
-                <div className="expertise-grid">
-                  <div className="expertise-item">
-                    <div className="expertise-icon">
-                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
-                      </svg>
-                    </div>
-                    <div>
-                      <h4>Master Craftsmanship</h4>
-                      <p>Winner • Bakers’ Choice Easter Bake‑Off Challenge</p>
-                    </div>
-                  </div>
-
-                  <div className="expertise-item">
-                    <div className="expertise-icon">
-                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <circle cx="12" cy="12" r="3"/>
-                        <path d="M12 1v6m0 6v6m11-6h-6m-6 0H1"/>
-                      </svg>
-                    </div>
-                    <div>
-                      <h4>Precision Engineering</h4>
-                      <p>Structural integrity meets artistic vision</p>
-                    </div>
-                  </div>
-
-                  <div className="expertise-item">
-                    <div className="expertise-icon">
-                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/>
-                        <line x1="16" y1="8" x2="2" y2="22"/>
-                        <line x1="17.5" y1="15" x2="9" y2="15"/>
-                      </svg>
-                    </div>
-                    <div>
-                      <h4>Collaborative Design</h4>
-                      <p>Your concept refined through expert consultation</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="process-timeline">
-                  <h3>Our Approach</h3>
-                  <div className="timeline-items">
-                    <div className="timeline-item">
-                      <span className="timeline-marker">01</span>
-                      <div className="timeline-content">
-                        <h5>Discovery & Consultation</h5>
-                        <p>In-depth discussion of your vision, event details, and design preferences</p>
-                      </div>
-                    </div>
-                    <div className="timeline-item">
-                      <span className="timeline-marker">02</span>
-                      <div className="timeline-content">
-                        <h5>Concept Development</h5>
-                        <p>Detailed sketches, flavor profiles, and structural planning</p>
-                      </div>
-                    </div>
-                    <div className="timeline-item">
-                      <span className="timeline-marker">03</span>
-                      <div className="timeline-content">
-                        <h5>Artisan Creation</h5>
-                        <p>Meticulous handcrafting using premium ingredients and techniques</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="cta-section">
-                  <Link href="/custom-order" className="btn-primary-elegant">
-                    Begin Your Commission
-                  </Link>
-                  <div className="consultation-note">
-                    <span>Complimentary consultation</span>
-                    <span>•</span>
-                    <span>14-day minimum lead time</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Why Choose Us */}
-      <section className="section features">
-        <div className="container">
-          <h2 className="section-title reveal slide-up">Why Choose Us</h2>
-          <div className="feature-grid">
-            <div className="reveal slide-up"><Feature icon={leafIcon()} title="Fresh Ingredients" text="Only premium, fresh ingredients for impeccable taste." /></div>
-            <div className="reveal slide-up"><Feature icon={sparkleIcon()} title="Elegant Designs" text="Refined aesthetics with meticulous attention to detail." /></div>
-            <div className="reveal slide-up"><Feature icon={truckIcon()} title="Fast Delivery" text="Handled with care and delivered on schedule." /></div>
-            <div className="reveal slide-up"><Feature icon={starIcon()} title="Premium Taste" text="Balanced flavors crafted by expert pâtissiers." /></div>
-          </div>
-        </div>
-      </section>
-
-      {/* Testimonials */}
-      <section className="section testimonials">
-        <div className="container">
-          <h2 className="section-title reveal slide-up">What Our Clients Say</h2>
-          <div className="carousel">
-            {testimonials.map((t, i) => (
-              <article
-                key={i}
-                className={`slide ${i === activeTestimonial ? "active" : ""}`}
-              >
-                <div className="stars" aria-label={`${t.rating} star rating`}>
-                  {Array.from({ length: t.rating }).map((_, idx) => (
-                    <span key={idx} className="star" aria-hidden>
-                      {starSolidIcon()}
-                    </span>
-                  ))}
-                </div>
-                <p className="quote">“{t.quote}”</p>
-                <p className="author">— {t.name}</p>
-              </article>
+              </Link>
             ))}
-            <div className="dots" role="tablist">
-              {testimonials.map((_, i) => (
+          </div>
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------- Signature */}
+      <section id="cakes" className="section" style={{ paddingTop: 0 }}>
+        <div className="container">
+          <div className="shelf-head">
+            <div>
+              <span className="eyebrow is-gold reveal">Signature creations</span>
+              <h2 className="reveal" style={{ "--i": 1 }}>Handcrafted <span className="ital">masterpieces</span></h2>
+              <p className="reveal" style={{ "--i": 2 }}>For life&rsquo;s most precious moments. Tap add, we&rsquo;ll handle the rest.</p>
+            </div>
+            {featured.length > 1 && (
+              <div className="shelf-nav">
+                <button className="icon-btn" aria-label="Scroll back" onClick={() => scrollShelf(-1)}><IconArrowLeft size={18} /></button>
+                <button className="icon-btn" aria-label="Scroll forward" onClick={() => scrollShelf(1)}><IconArrowRight size={18} /></button>
+              </div>
+            )}
+          </div>
+
+          {featuredLoading ? (
+            <div className="shelf"><ProductSkeletons count={4} /></div>
+          ) : featured.length === 0 ? (
+            <div className="card empty">
+              <div className="empty-art"><IconCake size={40} /></div>
+              <h3>Fresh bakes coming soon</h3>
+              <p>{featuredError ? `We couldn't load the menu: ${featuredError}` : "Our featured cakes are being plated. Check back shortly."}</p>
+              <Link href="/custom-order" className="btn btn-gold">Request a custom cake</Link>
+            </div>
+          ) : (
+            <div className="shelf" ref={shelfRef}>
+              {featured.map((p, i) => (
+                <ProductCard
+                  key={p.id}
+                  product={p}
+                  index={i}
+                  tag={i === 0 ? "Bestseller" : undefined}
+                  onOrder={(prod) => addToCart(prod, { router, next: "/#cakes" })}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* -------------------------------------------------------- Bespoke */}
+      <section className="section" style={{ paddingTop: 0 }}>
+        <div className="container">
+          <div className="bespoke">
+            <div className="collage reveal slide-left">
+              <figure className="polaroid polaroid-1">
+                <img src="/wedding_cake.jpg" alt="Bespoke tiered cake" loading="lazy" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/hero_cake.jpg"; }} />
+                <figcaption>the centrepiece</figcaption>
+              </figure>
+              <figure className="polaroid polaroid-2">
+                <img src="/chocolate_cake.jpg" alt="Chocolate detail work" loading="lazy" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/hero_cake.jpg"; }} />
+                <figcaption>the detail</figcaption>
+              </figure>
+              <figure className="polaroid polaroid-3">
+                <img src="/redvelvet.jpg" alt="Red velvet finishing touches" loading="lazy" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/hero_cake.jpg"; }} />
+                <figcaption>the finish</figcaption>
+              </figure>
+            </div>
+
+            <div className="bespoke-copy reveal slide-right">
+              <span className="eyebrow">From thought to taste</span>
+              <h2>Artistry meets <span className="ital">culinary</span> excellence</h2>
+              <p className="lead-text">
+                Transform your vision into an edible masterpiece. We collaborate with you to design
+                exceptional cakes that become the centrepiece of life&rsquo;s most significant moments.
+              </p>
+
+              <div className="expertise">
+                <div className="expertise-item">
+                  <span className="jelly-icon"><IconAward size={22} /></span>
+                  <div><h4>Master craftsmanship</h4><p>Winner · Bakers&rsquo; Choice Easter Bake&#8209;Off Challenge</p></div>
+                </div>
+                <div className="expertise-item">
+                  <span className="jelly-icon" style={{ "--c1": "#FCE1EA", "--c2": "#F6B9CB" }}><IconCake size={22} /></span>
+                  <div><h4>Precision engineering</h4><p>Structural integrity meets artistic vision</p></div>
+                </div>
+                <div className="expertise-item">
+                  <span className="jelly-icon" style={{ "--c1": "#E9E0FA", "--c2": "#D3C1F3" }}><IconPencilRuler size={22} /></span>
+                  <div><h4>Collaborative design</h4><p>Your concept, refined through expert consultation</p></div>
+                </div>
+              </div>
+
+              <div className="steps">
+                <div className="step"><span className="step-num">1</span><h5>Discovery</h5><p>Your vision, event details and design preferences</p></div>
+                <div className="step"><span className="step-num">2</span><h5>Concept</h5><p>Sketches, flavour profiles and structural planning</p></div>
+                <div className="step"><span className="step-num">3</span><h5>Creation</h5><p>Meticulous handcrafting with premium ingredients</p></div>
+              </div>
+
+              <div className="cta-row">
+                <Link href="/custom-order" className="btn btn-primary btn-lg">Begin your commission <IconArrowRight size={18} /></Link>
+                <div className="note"><span>Complimentary consultation</span><span>14-day minimum lead time</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------- Features */}
+      <section className="section" style={{ paddingTop: 0 }}>
+        <div className="container">
+          <span className="eyebrow reveal" style={{ display: "table", margin: "0 auto 14px" }}>Why Virginia&rsquo;s</span>
+          <h2 className="section-title reveal" style={{ "--i": 1 }}>Made the <span className="ital">slow</span> way</h2>
+          <p className="section-sub reveal" style={{ "--i": 2 }}>Every order gets the same care as a competition bake.</p>
+          <div className="features-grid">
+            <Feature i={0} icon={<IconLeaf size={26} />} c1="#E4F5EC" c2="#BDE6D6" title="Fresh ingredients" text="Only premium, fresh ingredients for impeccable taste." />
+            <Feature i={1} icon={<IconSparkle size={26} />} c1="#FCE1EA" c2="#F6B9CB" title="Elegant designs" text="Refined aesthetics with meticulous attention to detail." />
+            <Feature i={2} icon={<IconTruck size={26} />} c1="#FFF1C9" c2="#F9DE98" title="On-time delivery" text="Handled with care and delivered on schedule." />
+            <Feature i={3} icon={<IconClock size={26} />} c1="#E9E0FA" c2="#D3C1F3" title="Baked to order" text="Balanced flavours, crafted fresh for your date." />
+          </div>
+        </div>
+      </section>
+
+      {/* --------------------------------------------------- Testimonials */}
+      <section className="section" style={{ paddingTop: 20 }}>
+        <div className="container">
+          <div className="quotes glass rim reveal zoom">
+            <span className="quote-mark" aria-hidden>&ldquo;</span>
+            <div className="quote-stage">
+              {TESTIMONIALS.map((t, i) => (
+                <figure key={i} className={`quote-slide ${i === activeQuote ? "is-active" : ""}`} aria-hidden={i !== activeQuote}>
+                  <Stars rating={t.rating} size={18} />
+                  <blockquote className="quote-text">{t.quote}</blockquote>
+                  <figcaption className="quote-author">— {t.name}</figcaption>
+                </figure>
+              ))}
+            </div>
+            <div className="progress-dots" role="tablist" aria-label="Testimonials">
+              {TESTIMONIALS.map((_, i) => (
                 <button
-                  key={i}
-                  className={`dot ${i === activeTestimonial ? "active" : ""}`}
-                  onClick={() => setActiveTestimonial(i)}
+                  key={`${i}-${i === activeQuote ? activeQuote : "x"}`}
+                  role="tab"
+                  aria-selected={i === activeQuote}
                   aria-label={`Show testimonial ${i + 1}`}
+                  className={`progress-dot ${i === activeQuote ? "is-active" : ""}`}
+                  style={{ "--dur": `${QUOTE_MS}ms` }}
+                  onClick={() => setActiveQuote(i)}
                 />
               ))}
             </div>
@@ -722,202 +377,34 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Footer */}
-      <footer id="contact" className="footer">
-        <div className="container footer-grid">
-          <div>
-            <img src="/logo.png" alt="Virginia's Cakes and Confectionery" className="logo footer-logo" />
-            <p className="muted">Handcrafted cakes and confectionery with elegance.</p>
-          </div>
-          <div>
-            <h4>Quick Links</h4>
-            <ul>
-              <li><a href="#home">Home</a></li>
-              <li><a href="#cakes">Cakes</a></li>
-              <li><Link href="/categories">Categories</Link></li>
-              <li><Link href="/custom-order">Custom Orders</Link></li>
-              <li><a href="#about">About Us</a></li>
-              <li><a href="#contact">Contact</a></li>
-            </ul>
-          </div>
-          <div>
-            <h4>Contact</h4>
-            <ul className="muted">
-              <li>+234 708 345 3202</li>
-              <li>support@virginiascakes.com</li>
-            </ul>
-          </div>
-          <div>
-            <h4>Follow</h4>
-            <div className="socials">
-              <a href="https://www.instagram.com/virginiascakesandconfectionery?igsh=YWRoY2hsMG1zcmZ1" target="_blank" rel="noopener noreferrer" aria-label="Instagram: virginiascakesandconfectionery" className="icon-link">{instagramIcon()}</a>
-              <a href="https://www.instagram.com/cakegospel?igsh=MWtpZXBjMTVuaHJrZQ==" target="_blank" rel="noopener noreferrer" aria-label="Instagram: cakegospel" className="icon-link">{instagramIcon()}</a>
-              <a href="https://www.tiktok.com/@virginiascakescon?_t=ZS-8ziyyg9eYpV&_r=1" target="_blank" rel="noopener noreferrer" aria-label="TikTok: virginiascakescon" className="icon-link">{tiktokIcon()}</a>
-            </div>
-          </div>
-        </div>
-        <div className="container copyright">
-          <span>&copy; {new Date().getFullYear()} Virginia Cakes &amp; Confectionery. All rights reserved.</span>
-        </div>
-      </footer>
-
-      {/* Mobile Sticky CTA (rendered via portal to avoid layout/scroll quirks) */}
-      <MobileCTA />
+      <MobileDock />
     </div>
   );
 }
 
-function Feature({ icon, title, text }) {
+function Feature({ icon, title, text, c1, c2, i }) {
   return (
-    <div className="feature">
-      <div className="feature-icon">{icon}</div>
+    <div className="feature glass rim reveal" style={{ "--i": i }}>
+      <span className="jelly-icon" style={{ "--c1": c1, "--c2": c2 }}>{icon}</span>
       <h3>{title}</h3>
       <p>{text}</p>
     </div>
   );
 }
 
-function ratingStars(rating = 0) {
-  const full = Math.round(rating);
-  const empty = 5 - full;
-  return `${"★".repeat(full)}${"☆".repeat(empty)}`;
-}
-
-function SignatureCard({ product, variant = "sm", onOrder }) {
-  const price = product?.price_naira;
-  const img = product?.image_url || "/chocolate_cake.jpg";
+// Floating order dock on phones/tablets; appears once the hero CTAs scroll away
+function MobileDock() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setShown(window.scrollY > window.innerHeight * 0.6);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   return (
-    <article className={`sig-card ${variant === "lg" ? "lg" : ""}`}> 
-      <div className="sig-media">
-        <img
-          src={img}
-          alt={product?.name}
-          loading="lazy"
-          decoding="async"
-          sizes="(max-width: 720px) 80vw, (max-width: 1100px) 40vw, 520px"
-        />
-        <div className="sig-gradient" aria-hidden="true" />
-        <span className="price-pill">{price != null ? formatNaira(price) : ""}</span>
-        <button
-          type="button"
-          className="btn btn-gold btn-sm order-on-media"
-          onClick={() => onOrder?.(product)}
-          aria-label={`Order ${product?.name}`}
-        >
-          Order
-        </button>
-      </div>
-      <div className="sig-body">
-        <h3 className="sig-title">{product?.name}</h3>
-        <p className="sig-desc">{product?.description}</p>
-        <div className="sig-meta">
-          <span className="sig-rating">{ratingStars(product?.rating || 0)}</span>
-          <span className="sig-views muted">{(product?.views || 0).toLocaleString()} views</span>
-        </div>
-        <div className="sig-actions">
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => onOrder?.(product)}>Order Now</button>
-        </div>
-      </div>
-    </article>
+    <div className={`mobile-dock ${shown ? "is-shown" : ""}`}>
+      <a href="#cakes" className="btn btn-gold">Order now</a>
+      <Link href="/custom-order" className="btn btn-outline">Custom cake</Link>
+    </div>
   );
 }
-
-// Inline vector icons (no emojis)
-function cartIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M7 4h-2l-1 2" stroke="#222" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-      <path d="M6 6h14l-2 9H7L6 6z" stroke="#222" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-      <circle cx="9" cy="19" r="1.5" fill="#222"/>
-      <circle cx="17" cy="19" r="1.5" fill="#222"/>
-    </svg>
-  );
-}
-
-function userIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="12" cy="8" r="3.5" stroke="#222" strokeWidth="1.5"/>
-      <path d="M4.5 20c1.8-3.2 5-5 7.5-5s5.7 1.8 7.5 5" stroke="#222" strokeWidth="1.5" strokeLinecap="round"/>
-    </svg>
-  );
-}
-
-function leafIcon() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M4 13c7 0 9-6 16-6 0 7-6 13-13 13-1.5 0-2.5-.5-3-1 0-3 2-6 5-7" stroke="#1a1a1a" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
-    </svg>
-  );
-}
-
-function sparkleIcon() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3z" stroke="#1a1a1a" strokeWidth="1.6" strokeLinejoin="round"/>
-      <path d="M4 4l.8 2.2L7 7l-2.2.8L4 10l-.8-2.2L1 7l2.2-.8L4 4z" stroke="#1a1a1a" strokeWidth="1.2" strokeLinejoin="round"/>
-    </svg>
-  );
-}
-
-function truckIcon() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M2 6h11v9H2z" stroke="#1a1a1a" strokeWidth="1.6"/>
-      <path d="M13 10h4l3 3v2h-7" stroke="#1a1a1a" strokeWidth="1.6" strokeLinejoin="round"/>
-      <circle cx="6" cy="18" r="1.6" fill="#1a1a1a"/>
-      <circle cx="17" cy="18" r="1.6" fill="#1a1a1a"/>
-    </svg>
-  );
-}
-
-function starIcon() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M12 3l2.7 5.6 6.3.9-4.5 4.4 1.1 6.3L12 17.8 6.4 20.2l1.1-6.3L3 9.5l6.3-.9L12 3z" stroke="#1a1a1a" strokeWidth="1.6" strokeLinejoin="round"/>
-    </svg>
-  );
-}
-
-function starSolidIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-      <path d="M12 3l2.7 5.6 6.3.9-4.5 4.4 1.1 6.3L12 17.8 6.4 20.2l1.1-6.3L3 9.5l6.3-.9L12 3z" fill="#C7A65A"/>
-    </svg>
-  );
-}
-
-function facebookIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M14 8h3V5h-3c-2 0-3 .9-3 3v2H8v3h3v6h3v-6h3l1-3h-4V8c0-.7.3-1 1-1z" fill="#ffffff"/>
-    </svg>
-  );
-}
-
-function instagramIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-      <rect x="3" y="3" width="18" height="18" rx="5" fill="#ffffff" opacity="0.95"/>
-      <circle cx="12" cy="12" r="4" fill="#333333"/>
-      <circle cx="17.5" cy="6.5" r="1.2" fill="#333333"/>
-    </svg>
-  );
-}
-
-function twitterIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M20 7.3c-.6.3-1.2.5-1.9.6.7-.4 1.2-1 1.5-1.8-.6.4-1.4.7-2.1.8-.6-.6-1.5-1-2.4-1-1.9 0-3.4 1.5-3.4 3.4 0 .3 0 .6.1.9-2.8-.1-5.3-1.5-7-3.6-.3.5-.5 1-.5 1.7 0 1.2.6 2.2 1.5 2.8-.6 0-1.1-.2-1.6-.4 0 0 0 .1 0 .1 0 1.6 1.1 2.9 2.6 3.2-.3.1-.6.1-.9.1-.2 0-.4 0-.6-.1.4 1.3 1.7 2.2 3.2 2.2-1.2.9-2.7 1.4-4.3 1.4H4c1.6 1 3.6 1.6 5.6 1.6 6.7 0 10.4-5.6 10.4-10.4v-.5c.7-.4 1.3-1 2-1.7-.7.3-1.4.5-2 .6z" fill="#ffffff"/>
-    </svg>
-  );
-}
-
-function tiktokIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M14.5 3v3.2c0 2.9 2.4 5.3 5.3 5.3h.7v3.1c-1.9-.1-3.7-.8-5.2-1.9v4.9c0 3-2.4 5.4-5.4 5.4S4.5 20.6 4.5 17.6s2.4-5.4 5.4-5.4c.5 0 1 .1 1.5.2v3.2c-.4-.2-.9-.3-1.5-.3-1.7 0-3.1 1.4-3.1 3.1S8.2 21.5 9.9 21.5s3.1-1.4 3.1-3.1V3h1.5z" fill="#ffffff"/>
-    </svg>
-  );
-}
-
