@@ -32,7 +32,7 @@ export default function Footer() {
           <h4>Say hello</h4>
           <ul>
             <li><a href="tel:+2347083453202"><IconPhone size={16} /> +234 708 345 3202</a></li>
-            <li><a href="mailto:support@virginiascakes.com"><IconMail size={16} /> support@virginiascakes.com</a></li>
+            <li><a href="mailto:VirginiasCakes@gmail.com"><IconMail size={16} /> VirginiasCakes@gmail.com</a></li>
             <li><Link href="/contact">Contact page</Link></li>
           </ul>
         </div>

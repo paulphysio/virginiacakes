@@ -2321,3 +2321,7 @@ input[type="checkbox"]:not(.toggle) { accent-color: var(--ganache-2); width: 18p
   .bubble { display: none; }
   .fx .reveal { opacity: 1; transform: none; filter: none; }
 }
+
+/* Contact: payment + hours side by side */
+.info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 860px) { .info-grid { grid-template-columns: 1fr; } }

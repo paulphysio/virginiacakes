@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "../lib/supabaseClient";
 import { addToCart } from "../lib/shop";
+import { useTikTokTracking } from "../hooks/useTikTokTracking";
 import ProductCard, { ProductSkeletons } from "../components/ProductCard";
 import {
   IconArrowLeft, IconArrowRight, IconArrowUpRight, IconAward, IconLeaf, IconSparkle, IconTruck,
@@ -15,7 +16,7 @@ const STORAGE_BASE = "https://fbjnqxtwwkoxxogtqfzv.supabase.co/storage/v1/object
 
 const CATEGORIES = [
   { slug: "foil-cake", name: "Foil Cake", note: "Our signature, sealed in shine", image_url: `${STORAGE_BASE}/foil-cakes.jfif` },
-  { slug: "bento", name: "Bento", note: "Little boxes, big feelings", image_url: `${STORAGE_BASE}/bento1.jfif` },
+  { slug: "bento", name: "Bento", note: "Little boxes, big feelings", image_url: `${STORAGE_BASE}/bento2.jfif` },
   { slug: "cupcakes", name: "Cupcakes", note: "Swirled to order", image_url: `${STORAGE_BASE}/cupcake2.jfif` },
   { slug: "banana-bread", name: "Banana Bread", note: "Moist, warm, honest", image_url: `${STORAGE_BASE}/banana-bread-collections2.jfif` },
   { slug: "food-tray", name: "Food Tray", note: "For the whole table", image_url: `${STORAGE_BASE}/food-tray-collection.jfif` },
@@ -38,6 +39,7 @@ export default function Home() {
   const [featuredError, setFeaturedError] = useState("");
   const [featuredLoading, setFeaturedLoading] = useState(true);
   const [activeQuote, setActiveQuote] = useState(0);
+  const { trackViewContent } = useTikTokTracking();
   const stageRef = useRef(null);
   const shelfRef = useRef(null);
 
@@ -84,6 +86,13 @@ export default function Home() {
       setFeaturedLoading(false);
     })();
   }, []);
+
+  // TikTok: ViewContent for each featured product once loaded
+  useEffect(() => {
+    if (featuredLoading || !featured.length) return;
+    featured.forEach((product) => { trackViewContent(product); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [featuredLoading, featured]);
 
   useEffect(() => {
     const id = setTimeout(() => setActiveQuote((q) => (q + 1) % TESTIMONIALS.length), QUOTE_MS);

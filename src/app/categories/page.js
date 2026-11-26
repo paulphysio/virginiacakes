@@ -10,7 +10,7 @@ const STORAGE_BASE = "https://fbjnqxtwwkoxxogtqfzv.supabase.co/storage/v1/object
 const CATEGORY_IMAGE_OVERRIDES = {
   "foil-cake": `${STORAGE_BASE}/foil-cakes.jfif`,
   "cupcakes": `${STORAGE_BASE}/cupcake2.jfif`,
-  "bento": `${STORAGE_BASE}/bento1.jfif`,
+  "bento": `${STORAGE_BASE}/bento2.jfif`,
   "cakelets": `${STORAGE_BASE}/cakelets-collection.jfif`,
   "banana-bread": `${STORAGE_BASE}/banana-bread-collections2.jfif`,
   "food-tray": `${STORAGE_BASE}/food-tray-collection.jfif`,

@@ -14,6 +14,13 @@ export async function addToCart(product, { router, next = "/" } = {}) {
   try {
     await addItemByProductId(user.id, product.id, 1);
     try { window.dispatchEvent(new CustomEvent("cart:updated")); } catch {}
+    // TikTok: AddToCart + identify (window.tiktokTrack is set up in the root layout; it hashes user data)
+    try {
+      await window.tiktokTrack?.trackAddToCart(product);
+      if (user.email) await window.tiktokTrack?.identify({ email: user.email, phone: user.phone, external_id: user.id });
+    } catch (err) {
+      console.error("TikTok tracking error:", err);
+    }
     toast({
       tone: "success",
       title: "Added to your cart",
